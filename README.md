@@ -23,16 +23,18 @@ npm start
 
 Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API testing; browser tests will report a failure with instructions if Chromium is missing.
 
-## What's in v0.2.0
+## What's in v0.3.0
 
 - Separate project workspaces and authorized local environments.
 - Manual test cases, grouped by suite; priority, steps, expected results and recorded outcomes.
-- Read-only API assertions: GET/HEAD, HTTP status and expected response text.
+- Read-only API assertions: GET/HEAD, HTTP status, expected response text, exact typed JSON properties, and latency budgets.
 - Visual API request and browser step editors: add, move, remove and edit steps without typing JSON.
 - Interactive local browser recorder with reviewable click and fill actions, no captured input values, and a bounded session.
 - Playwright Chromium execution with a constrained JSON step format, cancellation, logs, and failure screenshots / traces when available.
 - Bug reporting and status tracking, including creation from a failed run.
-- Actual dashboard metrics derived from latest case results, and project JSON export.
+- Actual dashboard metrics derived from latest revisions, version history preserving executions, manual CSV import, case CSV export, and project JSON export.
+- Concurrent API workloads (2–10 users, 1–5 rounds) with individual outcomes and p50/p95/max latency.
+- Disposable reservation race lab with working atomic and intentionally flawed synthetic fixtures; invariant checks and cleanup evidence.
 - Persistent SQLite database under `data/`; no mandatory AI, cloud service or credentials.
 - Included demo test cases with **no** fabricated execution history.
 
@@ -48,7 +50,7 @@ For custom targets, start your own application first and add its origin (e.g. `h
 
 ## Visual editor and browser recorder
 
-Create a browser test from **Test cases → New test case → Browser steps**. Use the visual editor to add Navigate, Click, Fill, Assert visible or Assert text steps, and move or remove steps. The first step navigates; at least one assertion is required before saving. A case that already has execution history cannot be edited; create a new case instead.
+Create a browser test from **Test cases → New test case → Browser steps**. Use the visual editor to add Navigate, Click, Fill, Assert visible or Assert text steps, and move or remove steps. The first step navigates; at least one assertion is required before saving. A case that already has execution history cannot be edited; open its details and select **New revision** instead. Earlier revisions and their runs remain viewable.
 
 For recorded steps:
 
@@ -60,11 +62,17 @@ For recorded steps:
 
 The recorder captures supported click and input interactions in the main page, not raw input values, displayed text, credentials or cookies. Selectors can be imperfect and must be reviewed. Popups, iframes, direct address-bar navigation, file uploads, complex gestures and select controls are not reliably recorded. One session can run at a time for up to five minutes or 14 steps (one slot remains for an assertion); the session is temporary until saved as a test case. A graphical desktop and installed Chromium are required for recording. Use the visual editor on headless systems.
 
+## Concurrent testing and the race lab
+
+- Create a **Concurrent API requests** case, configure the request, optional exact JSON assertion and response-time budget, and choose 2–10 users and 1–5 rounds (up to 50 requests). Each round issues real overlapping GET/HEAD requests to the explicitly authorized loopback environment. The result includes status, elapsed time and assertion verdict per request, plus nearest-rank p50/p95 and maximum latency. This is a small regression workload, not an industrial-scale load-testing benchmark.
+- Create a **Reservation race lab** case. Choose the atomic fixture to verify one success and all other requests rejected, or the intentionally unsafe demo to see a reproducible double-booking failure. No external target is needed. The isolated fixture and synthetic actors are created for that run only; the runner shuts down the listener and clears its own data even if the invariant fails. Arbitrary mutation requests and cleanup of external data are not supported.
+- Use **Import CSV** for up to 100 manual cases per batch. Required headers: `title,suite,priority,steps,expected`. Quote cells with commas or line breaks; priorities are low, medium, high or critical. A failed validation rejects the entire import. **Export cases CSV** includes all revisions and automation configurations; it is a report, not a re-importable template. Use project JSON export for richer data.
+
 ## Automation format
 
 API case:
 ```json
-{"method":"GET","path":"/health","status":200,"contains":"healthy"}
+{"method":"GET","path":"/health","status":200,"contains":"healthy","jsonAssertion":{"path":"status","expected":"healthy"},"maxLatencyMs":500}
 ```
 
 Browser case:
@@ -87,7 +95,7 @@ npm run build
 npm run test:browser
 ```
 
-The last command requires installed Chromium. Core tests cover target validation, SQLite durability, real HTTP assertions, API/workspace workflows and cancellation. Core tests additionally cover recorder state, limits, sanitization, explicit authorization, and redirect policy. The separate browser tests cover the real Chromium runner, recorder capture, visual editor, and application UI workflows.
+The last command requires installed Chromium. Core tests cover target validation, SQLite durability, real HTTP assertions, API/workspace workflows and cancellation. Core tests cover database upgrades, immutable executed revisions, atomic CSV import, spreadsheet formula protection, real concurrent HTTP requests, JSON assertions, latency limits and disposable race fixture cleanup. Core tests additionally cover recorder state, limits, sanitization, explicit authorization, and redirect policy. The separate browser tests cover the real Chromium runner, recorder capture, visual editor, and application UI workflows.
 
 ## Architecture
 
@@ -97,7 +105,10 @@ The last command requires installed Chromium. Core tests cover target validation
 - `src/automation.jsx` — visual authoring and recorder workspace.
 - `server/recorder.js` — local ephemeral recording session and capture.
 - `server/browser-safety.js` — shared browser request policy.
-- `server/runner.js` — bounded, serial execution queue and API/browser adapters.
+- `server/runner.js` — bounded, serial execution queue.
+- `server/api-check.js` — read-only HTTP assertions, concurrent workloads and request metrics.
+- `server/race-lab.js` — disposable synthetic reservation fixture and invariant checks.
+- `server/csv.js` — strict manual case import and formula-safe report export.
 - `server/validation.js` — input and target validation.
 - `test/` — automated tests.
 - `docs/roadmap.md` — development priorities.

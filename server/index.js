@@ -5,7 +5,8 @@ import {pathToFileURL} from 'node:url';
 import {openStore,statuses} from './store.js';
 import {createRunner} from './runner.js';
 import {createRecorder} from './recorder.js';
-import {HttpError,requireValue,str,choice,id,localOrigin,automation} from './validation.js';
+import {HttpError,requireValue,str,choice,id,localOrigin,automation,TEST_KINDS} from './validation.js';
+import {parseManualCases,exportCases} from './csv.js';
 const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.zip':'application/zip'};
 const now=()=>new Date().toISOString();
 async function body(req){
@@ -19,7 +20,7 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
   const runner=createRunner(store,runnerOptions);
   const recorder=createRecorder(recorderOptions);
   const exists=(table,raw)=>{const row=store.get(`SELECT * FROM ${table} WHERE id=?`,id(raw));requireValue(row,'Record not found.',404);return row;};
-  const asCase=(b)=>{const kind=choice(b.kind,['manual','api','browser'],'test kind');return [str(b.title,'Title',{max:160}),str(b.suite||'General','Suite',{max:100}),choice(b.priority,['low','medium','high','critical'],'priority'),kind,str(b.steps,'Steps'),str(b.expected,'Expected result'),JSON.stringify(automation(kind,b.automation))];};
+  const asCase=(b)=>{const kind=choice(b.kind,TEST_KINDS,'test kind');return [str(b.title,'Title',{max:160}),str(b.suite||'General','Suite',{max:100}),choice(b.priority,['low','medium','high','critical'],'priority'),kind,str(b.steps,'Steps'),str(b.expected,'Expected result'),JSON.stringify(automation(kind,b.automation))];};
   const server=createServer(async(req,res)=>{
     res.setHeader('x-content-type-options','nosniff');
     res.setHeader('referrer-policy','no-referrer');
@@ -48,7 +49,7 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
       let match;
       if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)$/))){
         const project=exists('projects',match[1]);
-        return json(res,200,{project,environments:store.all('SELECT * FROM environments WHERE project_id=? ORDER BY id',project.id),cases:store.all('SELECT * FROM cases WHERE project_id=? ORDER BY id DESC',project.id).map(c=>({...c,automation:c.automation?JSON.parse(c.automation):null})),runs:store.all('SELECT runs.*,cases.title,cases.kind,environments.name AS environment FROM runs JOIN cases ON cases.id=runs.case_id LEFT JOIN environments ON environments.id=runs.environment_id WHERE cases.project_id=? ORDER BY runs.id DESC LIMIT 200',project.id).map(r=>({...r,logs:JSON.parse(r.logs)})),bugs:store.all('SELECT * FROM bugs WHERE project_id=? ORDER BY id DESC',project.id)});
+        return json(res,200,{project,environments:store.all('SELECT * FROM environments WHERE project_id=? ORDER BY id',project.id),cases:store.all('SELECT cases.*, (SELECT status FROM runs WHERE case_id=cases.id ORDER BY id DESC LIMIT 1) AS latest_status, EXISTS(SELECT 1 FROM runs WHERE case_id=cases.id) AS has_runs FROM cases WHERE project_id=? ORDER BY id DESC',project.id).map(c=>({...c,automation:c.automation?JSON.parse(c.automation):null})),runs:store.all('SELECT runs.*,cases.title,cases.kind,cases.revision,environments.name AS environment FROM runs JOIN cases ON cases.id=runs.case_id LEFT JOIN environments ON environments.id=runs.environment_id WHERE cases.project_id=? ORDER BY runs.id DESC LIMIT 200',project.id).map(r=>({...r,logs:JSON.parse(r.logs),metrics:r.metrics?JSON.parse(r.metrics):null})),bugs:store.all('SELECT * FROM bugs WHERE project_id=? ORDER BY id DESC',project.id)});
       }
       if((match=p.match(/^\/api\/projects\/(\d+)\/recorder$/))){
         const project=exists('projects',match[1]);
@@ -57,6 +58,7 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
           const b=await body(req),env=exists('environments',b.environment_id);
           requireValue(env.project_id===project.id&&env.authorized===1,'Environment is not authorized for this project.',403);
           requireValue(b.authorized===true,'Confirm the target for this recording.');
+          requireValue(Number(new URL(localOrigin(env.origin)).port)!==actualPort,'The Testigo control server is not an allowed target.',403);
           return json(res,202,{recording:recorder.start({projectId:project.id,environmentId:env.id,origin:env.origin,path:str(b.path,'Start path',{max:1000})})});
         }
       }
@@ -70,28 +72,60 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         requireValue(!store.get('SELECT id FROM environments WHERE project_id=? AND name=?',project.id,name),'Environment name already exists.',409);
         return json(res,201,{id:store.insert('INSERT INTO environments(project_id,name,origin,authorized) VALUES(?,?,?,1)',project.id,name,origin)});
       }
+      if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/cases\.csv$/))){
+        const project=exists('projects',match[1]);
+        const csv=exportCases(store.all('SELECT * FROM cases WHERE project_id=? ORDER BY id',project.id));
+        res.writeHead(200,{'content-type':'text/csv; charset=utf-8','content-disposition':`attachment; filename="testigo-project-${project.id}-cases.csv"`,'cache-control':'no-store'});
+        res.end(csv);return;
+      }
+      if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/cases\/import$/))){
+        const project=exists('projects',match[1]),b=await body(req);
+        const rows=parseManualCases(b.csv).map((row,index)=>{
+          try{return asCase(row);}catch(error){throw new HttpError(400,`CSV case ${index+1}: ${error.message}`);}
+        });
+        const ids=store.transaction(()=>rows.map(row=>store.insert('INSERT INTO cases(project_id,title,suite,priority,kind,steps,expected,automation) VALUES(?,?,?,?,?,?,?,?)',project.id,...row)));
+        return json(res,201,{imported:ids.length,ids});
+      }
       if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/cases$/))){
         const project=exists('projects',match[1]),b=await body(req);
         return json(res,201,{id:store.insert('INSERT INTO cases(project_id,title,suite,priority,kind,steps,expected,automation) VALUES(?,?,?,?,?,?,?,?)',project.id,...asCase(b))});
       }
       if(m==='PUT'&&(match=p.match(/^\/api\/cases\/(\d+)$/))){
-        const c=exists('cases',match[1]),b=await body(req);
-        // Preserve existing evidence by preventing edits after a case has execution history.
-        requireValue(!store.get('SELECT id FROM runs WHERE case_id=?',c.id),'Executed cases are immutable; create a new version as a separate case.',409);
+        const b=await body(req),c=exists('cases',match[1]);
+        // Preserve revisions and historical execution evidence.
+        requireValue(!c.superseded_by&&!store.get('SELECT id FROM runs WHERE case_id=?',c.id),'Executed or superseded cases are immutable; create a new revision.',409);
         store.run('UPDATE cases SET title=?,suite=?,priority=?,kind=?,steps=?,expected=?,automation=? WHERE id=?',...asCase(b),c.id);
         return json(res,200,{id:c.id});
       }
+      if(m==='POST'&&(match=p.match(/^\/api\/cases\/(\d+)\/versions$/))){
+        const c=exists('cases',match[1]),b=await body(req),fields=asCase(b);
+        const newId=store.transaction(()=>{
+          const current=exists('cases',c.id);
+          requireValue(!current.superseded_by,'Create a revision from the latest version only.',409);
+          const next=store.insert('INSERT INTO cases(project_id,title,suite,priority,kind,steps,expected,automation,root_id,revision) VALUES(?,?,?,?,?,?,?,?,?,?)',current.project_id,...fields,current.root_id||current.id,current.revision+1);
+          store.run('UPDATE cases SET superseded_by=? WHERE id=?',next,current.id);
+          return next;
+        });
+        return json(res,201,{id:newId,revision:c.revision+1});
+      }
       if(m==='POST'&&(match=p.match(/^\/api\/cases\/(\d+)\/runs$/))){
-        const c=exists('cases',match[1]),b=await body(req);
+        const b=await body(req),c=exists('cases',match[1]);
+        requireValue(!c.superseded_by,'Run the latest version of this case.',409);
         if(c.kind==='manual'){
           const result=choice(b.status,statuses,'status'),notes=str(b.notes??'','Notes',{empty:result!=='failed'});
           const runId=store.insert('INSERT INTO runs(case_id,status,started_at,finished_at,notes) VALUES(?,?,?,?,?)',c.id,result,now(),now(),notes);
           return json(res,201,{id:runId});
         }
-        const env=exists('environments',b.environment_id);
-        requireValue(env.project_id===c.project_id&&env.authorized===1,'Environment is not authorized for this project.',403);
         requireValue(b.authorized===true,'Confirm the target for this run.');
-        localOrigin(env.origin);
+        let env=null;
+        if(c.kind==='race'){
+          requireValue(b.environment_id===undefined||b.environment_id===null,'Race lab runs only against its disposable internal fixture.');
+        }else{
+          env=exists('environments',b.environment_id);
+          requireValue(env.project_id===c.project_id&&env.authorized===1,'Environment is not authorized for this project.',403);
+          const origin=localOrigin(env.origin);
+          requireValue(Number(new URL(origin).port)!==actualPort,'The Testigo control server is not an allowed target.',403);
+        }
         automation(c.kind,JSON.parse(c.automation));
         requireValue(store.get("SELECT count(*) AS n FROM runs WHERE status IN ('queued','running')").n<20,'Execution queue is full.',409);
         return json(res,202,{id:runner.enqueue(c,env)});

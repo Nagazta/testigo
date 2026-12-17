@@ -121,3 +121,48 @@ test('recording review UI converts captured steps into a test case',async t=>{
   assert.equal(saved[1].value,'Synthetic name');
   assert.equal(saved.at(-1).type,'assertVisible');
 });
+
+test('CSV import and revision history work in the UI',async t=>{
+  const store=openStore(':memory:'),app=createApp({store}),base=await listen(app);
+  t.after(()=>{app.close();store.db.close();});
+  const browser=await chromium.launch();t.after(()=>browser.close());
+  const page=await browser.newPage();page.setDefaultTimeout(10000);await page.goto(base);
+  await page.getByRole('button',{name:'Test cases',exact:true}).click();
+  await page.getByRole('button',{name:'Import CSV',exact:true}).click();
+  await page.getByLabel('CSV file').setInputFiles({name:'cases.csv',mimeType:'text/csv',buffer:Buffer.from('title,suite,priority,steps,expected\nImported example,Smoke,high,Click,Success')});
+  await page.getByRole('button',{name:'Import manual cases',exact:true}).click();
+  await page.getByText('Imported example',{exact:true}).waitFor();
+  const row=label=>page.getByRole('row').filter({hasText:label});
+  await row('Imported example').getByRole('button',{name:'Record',exact:true}).click();
+  await page.getByRole('button',{name:'Save result'}).click();
+  await page.getByRole('button',{name:'Test cases',exact:true}).click();
+  await row('Imported example').getByRole('button',{name:'View',exact:true}).click();
+  await page.getByRole('button',{name:'New revision',exact:true}).click();
+  await page.getByLabel('Title').fill('Updated example');
+  await page.getByRole('button',{name:'Create revision',exact:true}).click();
+  await row('Updated example').waitFor();
+  assert.equal(await row('Imported example').count(),0);
+  await row('Updated example').getByRole('button',{name:'View',exact:true}).click();
+  await page.getByRole('button',{name:'v1 · Imported example (historical)',exact:true}).click();
+  await page.getByText('v1 · Historical',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Edit',exact:true}).count(),0);
+});
+
+test('race lab UI configures and runs the atomic fixture with persisted results',async t=>{
+  const store=openStore(':memory:'),app=createApp({store}),base=await listen(app);
+  t.after(()=>{app.close();store.db.close();});
+  const browser=await chromium.launch();t.after(()=>browser.close());
+  const page=await browser.newPage();page.setDefaultTimeout(10000);await page.goto(base);
+  await page.getByRole('button',{name:'+ New test case'}).click();
+  await page.getByLabel('Title').fill('Seat contention example');
+  await page.getByLabel('Test type').selectOption('race');
+  await page.getByLabel('Steps to reproduce').fill('Attempt four reservations concurrently.');
+  await page.getByLabel('Expected result').fill('One reservation succeeds.');
+  await page.getByRole('button',{name:'Create test case'}).click();
+  await page.getByRole('row').filter({hasText:'Seat contention example'}).getByRole('button',{name:'Run',exact:true}).click();
+  await page.getByRole('checkbox',{name:'Confirm this disposable race fixture run.'}).check();
+  await page.getByRole('button',{name:'Start run',exact:true}).click();
+  await page.getByText('Reservation invariant satisfied',{exact:true}).waitFor();
+  const run=store.get("SELECT runs.* FROM runs JOIN cases ON cases.id=runs.case_id WHERE cases.title='Seat contention example'");
+  assert.equal(run.status,'passed');assert.equal(JSON.parse(run.metrics).cleanup,'completed');
+});

@@ -26,3 +26,15 @@ dialog{width:min(570px,calc(100vw - 28px));max-height:90vh;overflow:auto;border:
 .badge.stopped{background:#edf3ed;border-color:#d9e4db;color:#396148}
 @media(max-width:850px){.recorder-grid{grid-template-columns:1fr}}
 @media(max-width:480px){.request-row{grid-template-columns:1fr}.step-top{flex-wrap:wrap}.step-top>select{min-width:135px}.step-controls{margin-left:auto}}
+/* v0.3: advanced execution and immutable revisions */
+.concurrency-config{display:grid;gap:10px;padding:12px;background:#edf4ee;border:1px solid #d2e0d5;border-radius:8px}
+.run-metrics{margin:16px 20px;display:grid;gap:12px}
+.run-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px}
+.run-metric{background:#f6f9f6;border:1px solid var(--line);border-radius:7px;padding:10px;display:grid;gap:5px}
+.run-metric strong{font-size:18px;color:#193b27;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.run-metrics>.table-wrap{border:1px solid var(--line);border-radius:8px;max-height:330px;overflow:auto}
+.run-metrics th{position:sticky;top:0;z-index:1}
+.run-metrics td:last-child{white-space:normal;min-width:130px}
+.badge.concurrent{color:#285f94;background:#eaf1f9;border-color:#d1e1f4}
+.badge.race{color:#986218;background:#fff3db;border-color:#f1dfbd}
+@media(max-width:680px){.topbar{height:auto;min-height:48px;padding:8px 14px;gap:10px;flex-wrap:wrap}.run-metrics{margin:12px}}
