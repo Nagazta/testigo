@@ -1,6 +1,7 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {localOrigin,target} from './validation.js';
+import {localOrigin,target,automation} from './validation.js';
+import {restrictedContext} from './browser-safety.js';
 export async function runApi({origin,config,signal,log}){
   const timeout = AbortSignal.any([signal,AbortSignal.timeout(10000)]);
   const url = target(origin,config.path);
@@ -34,15 +35,7 @@ export async function runBrowser({origin,config,signal,log,evidenceDir,runId}){
     signal.throwIfAborted();
     browser=await chromium.launch({headless:true,timeout:15000});
     signal.throwIfAborted();
-    context=await browser.newContext({acceptDownloads:false,serviceWorkers:'block'});
-    context.setDefaultTimeout(5000);
-    context.setDefaultNavigationTimeout(10000);
-    await context.route('**/*',route=>{
-      let allowed=false;
-      try{const url=new URL(route.request().url());allowed=url.origin===origin&&['GET','HEAD'].includes(route.request().method());}catch{}
-      return allowed?route.continue():route.abort('blockedbyclient');
-    });
-    await context.routeWebSocket('**/*',ws=>ws.close());
+    context=await restrictedContext(browser,origin);
     page=await context.newPage();
     page.on('popup',popup=>popup.close().catch(()=>{}));
     await context.tracing.start({screenshots:true,snapshots:true,sources:false});
@@ -84,7 +77,7 @@ export function createRunner(store,{evidenceDir='data/evidence',api=runApi,brows
     store.run("UPDATE runs SET status='running' WHERE id=?",job.id);
     const deadline=setTimeout(()=>controller.abort(new Error('Run exceeded 60 second limit.')),60000);
     try{
-      const config=JSON.parse(job.case.automation);
+      const config=automation(job.case.kind,JSON.parse(job.case.automation));
       const origin=localOrigin(job.env.origin);
       log('Running '+job.case.kind+' test in '+job.env.name);
       await (job.case.kind==='api'?api:browser)({origin,config,signal:controller.signal,log,evidenceDir,runId:job.id});

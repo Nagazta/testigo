@@ -20,6 +20,8 @@ export function target(origin,path){
   requireValue(url.origin===origin,'Target must stay in the authorized origin.');
   return url.href;
 }
+export const MAX_BROWSER_STEPS=15;
+export const BROWSER_STEP_TYPES=['navigate','click','fill','assertText','assertVisible'];
 export function automation(kind,a){
   if(kind==='manual')return null;
   requireValue(a&&typeof a==='object','Automation configuration is required.');
@@ -30,12 +32,15 @@ export function automation(kind,a){
     const status=Number(a.status);requireValue(Number.isInteger(status)&&status>=100&&status<=599,'Invalid expected HTTP status.');
     return {path,method,status,contains:str(a.contains??'','Expected response text',{max:500,empty:true})};
   }
-  requireValue(Array.isArray(a)&&a.length>0&&a.length<=15,'Browser tests must have 1–15 steps.');
+  requireValue(Array.isArray(a)&&a.length>0&&a.length<=MAX_BROWSER_STEPS,'Browser tests must have 1–15 steps.');
   requireValue(a[0]?.type==='navigate','The first browser step must navigate.');
+  requireValue(a.some(s=>['assertText','assertVisible'].includes(s?.type)),'Add at least one assertion to verify the outcome.');
   return a.map(s=>{
-    const type=choice(s?.type,['navigate','click','fill','assertText','assertVisible'],'browser step');
+    const type=choice(s?.type,BROWSER_STEP_TYPES,'browser step');
     if(type==='navigate'){const path=str(s.path,'Path',{max:1000});target('http://127.0.0.1:3000',path);return {type,path};}
     const selector=str(s.selector,'Selector',{max:250});
-    return {type,selector,...(['fill','assertText'].includes(type)?{value:str(s.value,'Value',{max:500,empty:type==='fill'})}:{})};
+    return {type,selector,...(['fill','assertText'].includes(type)?{value:type==='fill'?fillValue(s.value):str(s.value,'Value',{max:500})}:{})};
   });
 }
+
+function fillValue(value){requireValue(typeof value==='string'&&value.length<=500,'Fill value must be a string (max 500 characters).');return value;}

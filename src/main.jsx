@@ -1,7 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
-const nav=[['Overview','◫'],['Test cases','☷'],['Runs','▷'],['Bug reports','◇'],['Environments','◉']];
+import {ApiEditor,BrowserEditor,RecorderPage,defaultApi,defaultBrowser} from './automation.jsx';
+const nav=[['Overview','◫'],['Test cases','☷'],['Recorder','◉'],['Runs','▷'],['Bug reports','◇'],['Environments','◉']];
 const statusLabel=s=>s.replaceAll('_',' ');
 const stamp=s=>s?new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(s)):'—';
 const titleId=(type,id)=>type+'-'+String(id).padStart(4,'0');
@@ -11,7 +12,7 @@ async function api(path,method='GET',data){
 }
 function Badge({value}){return <span className={'badge '+value}>{statusLabel(value)}</span>}
 function Empty({title,description,action}){return <div className="empty"><div className="empty-mark">◎</div><h3>{title}</h3><p>{description}</p>{action}</div>}
-function Modal({title,children,onClose}){const ref=useRef();useEffect(()=>{ref.current.showModal();},[]);return <dialog ref={ref} onCancel={onClose}><div className="dialog-head"><h2>{title}</h2><button className="icon-btn" onClick={onClose} aria-label="Close dialog">×</button></div>{children}</dialog>}
+function Modal({title,children,onClose,wide=false}){const ref=useRef();useEffect(()=>{ref.current.showModal();},[]);return <dialog ref={ref} onCancel={onClose} className={wide?'wide-dialog':undefined}><div className="dialog-head"><h2>{title}</h2><button className="icon-btn" onClick={onClose} aria-label="Close dialog">×</button></div>{children}</dialog>}
 function Field({name,children}){return <label className="field"><span>{name}</span>{children}</label>}
 function Form({children,onSave,onClose,label='Save'}){
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -20,23 +21,36 @@ function Form({children,onSave,onClose,label='Save'}){
 }
 function CaseForm({initial,onSave,onClose}){
   const [kind,setKind]=useState(initial?.kind||'manual');
-  const configs={api:{method:'GET',path:'/health',status:200,contains:'healthy'},browser:[{type:'navigate',path:'/'},{type:'assertText',selector:'h1',value:'Testigo demo'}]};
-  return <Form onClose={onClose} label={initial?'Update case':'Create test case'} onSave={async data=>{let automation=null;if(kind!=='manual'){try{automation=JSON.parse(data.config)}catch{throw new Error('Automation configuration must be valid JSON.')}}await onSave({...data,kind,automation});}}>
+  const [apiConfig,setApiConfig]=useState(initial?.kind==='api'?initial.automation:defaultApi);
+  const [browserSteps,setBrowserSteps]=useState(initial?.kind==='browser'?initial.automation:defaultBrowser);
+  return <Form onClose={onClose} label={initial?.id?'Update case':'Create test case'} onSave={async data=>{
+    if(kind==='browser'){
+      if(!browserSteps.some(s=>s.type==='assertText'||s.type==='assertVisible'))throw new Error('Add at least one assertion to verify the outcome.');
+      if(browserSteps.some(s=>s.needsValue))throw new Error('Review all recorded input values before saving.');
+    }
+    const automation=kind==='api'?{...apiConfig,status:Number(apiConfig.status)}:kind==='browser'?browserSteps.map(({needsValue,...step})=>step):null;
+    await onSave({...data,kind,automation});
+  }}>
     <Field name="Title"><input name="title" required maxLength={160} defaultValue={initial?.title} placeholder="Verify account registration"/></Field>
     <div className="form-grid"><Field name="Suite"><input name="suite" required defaultValue={initial?.suite||'General'}/></Field><Field name="Priority"><select name="priority" defaultValue={initial?.priority||'medium'}>{['low','medium','high','critical'].map(x=><option key={x}>{x}</option>)}</select></Field></div>
     <Field name="Test type"><select value={kind} onChange={e=>setKind(e.target.value)}><option value="manual">Manual</option><option value="api">API assertion</option><option value="browser">Browser steps</option></select></Field>
     <Field name="Steps to reproduce"><textarea name="steps" required defaultValue={initial?.steps} rows={3} placeholder="Describe the steps in order"/></Field>
     <Field name="Expected result"><textarea name="expected" required rows={2} defaultValue={initial?.expected}/></Field>
-    {kind!=='manual'&&<Field name="Automation configuration (JSON)"><textarea className="code" key={kind} name="config" required rows={7} defaultValue={JSON.stringify(initial?.kind===kind?initial.automation:configs[kind],null,2)}/><small>{kind==='api'?'GET and HEAD only. Relative path and expected status required.':'Supported steps: navigate, click, fill, assertText, assertVisible. Only local same-origin GET/HEAD requests.'}</small></Field>}
+    {kind==='api'&&<ApiEditor config={apiConfig} onChange={setApiConfig}/>}
+    {kind==='browser'&&<BrowserEditor steps={browserSteps} onChange={setBrowserSteps}/>}
   </Form>
 }
 function App(){
   const [projects,setProjects]=useState([]),[projectId,setProjectId]=useState(null),[data,setData]=useState(null),[page,setPage]=useState('Overview'),[modal,setModal]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[selectedRun,setSelectedRun]=useState(null),[loading,setLoading]=useState(true);
-  const projectRef=useRef(null);projectRef.current=projectId;
+  const projectRef=useRef(null);
+  function switchProject(pid){
+    if(projectRef.current===pid)return;
+    projectRef.current=pid;setData(null);setSelectedRun(null);setModal(null);setProjectId(pid);
+  }
   async function loadProjects(){const list=await api('/projects');setProjects(list);return list;}
   async function refresh(pid=projectRef.current){if(!pid)return;const next=await api('/projects/'+pid);if(Number(projectRef.current)===Number(pid)){setData(next);setError('');}return next;}
-  useEffect(()=>{loadProjects().then(list=>setProjectId(list[0]?.id||null)).catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);
-  useEffect(()=>{if(!projectId)return;setData(null);setModal(null);setSelectedRun(null);refresh(projectId).catch(e=>setError(e.message));},[projectId]);
+  useEffect(()=>{loadProjects().then(list=>switchProject(list[0]?.id||null)).catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);
+  useEffect(()=>{if(!projectId)return;refresh(projectId).catch(e=>{if(projectRef.current===projectId)setError(e.message);});},[projectId]);
   const active=(data?.runs||[]).some(x=>['queued','running'].includes(x.status));
   useEffect(()=>{if(!projectId||!active)return;const timer=setInterval(()=>refresh(projectId).catch(e=>setError(e.message)),900);return()=>clearInterval(timer);},[projectId,active]);
   useEffect(()=>{setSearch('');setFilter('all');},[page]);
@@ -57,19 +71,20 @@ function App(){
   const header={
     'Overview':['Overview','Track the actual quality signals across this project.'],
     'Test cases':['Test cases','Organize manual and automated checks into suites.'],
+    'Recorder':['Browser recorder','Capture local browser actions and turn them into reviewable test steps.'],
     'Runs':['Execution history','Inspect recorded outcomes and automation logs.'],
     'Bug reports':['Bug reports','Track defects with reproducible evidence.'],
     'Environments':['Environments','Manage the authorized local targets used by automated tests.']
   }[page];
-  const actions={'Overview':()=>setModal({type:'case'}),'Test cases':()=>setModal({type:'case'}),'Runs':()=>go('Test cases'),'Bug reports':()=>setModal({type:'bug'}),'Environments':()=>setModal({type:'env'})};
-  const actionText={'Overview':'+ New test case','Test cases':'+ New test case','Runs':'Run a test','Bug reports':'+ Report bug','Environments':'+ Add environment'};
+  const actions={'Overview':()=>setModal({type:'case'}),'Test cases':()=>setModal({type:'case'}),'Recorder':()=>go('Environments'),'Runs':()=>go('Test cases'),'Bug reports':()=>setModal({type:'bug'}),'Environments':()=>setModal({type:'env'})};
+  const actionText={'Overview':'+ New test case','Test cases':'+ New test case','Recorder':'Manage environments','Runs':'Run a test','Bug reports':'+ Report bug','Environments':'+ Add environment'};
   const searchbar=(placeholder,options)=><div className="toolbar"><label className="search"><span aria-hidden="true">⌕</span><input aria-label={placeholder} placeholder={placeholder} value={search} onChange={e=>setSearch(e.target.value)}/></label><select aria-label="Filter results" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All</option>{options.map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}</select></div>;
   const detailRun=runs.find(x=>x.id===selectedRun);
   return <div className="shell">
     <aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true">T.</span><div><strong>testigo<span className="brand-dot">.</span></strong><small>QUALITY ENGINEERING</small></div></div>
-      <div className="project-select"><label htmlFor="project">Project</label><select id="project" value={projectId||''} onChange={e=>setProjectId(Number(e.target.value))}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><button onClick={()=>setModal({type:'project'})}>+ New project</button></div>
+      <div className="project-select"><label htmlFor="project">Project</label><select id="project" value={projectId||''} onChange={e=>switchProject(Number(e.target.value))}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><button onClick={()=>setModal({type:'project'})}>+ New project</button></div>
       <div className="nav-label">WORKSPACE</div><nav aria-label="Workspace">{nav.map(([p,icon])=><button key={p} aria-current={page===p?'page':undefined} onClick={()=>go(p)}><span aria-hidden="true" className="navicon">{icon}</span>{p}{p==='Bug reports'&&bugs.filter(b=>b.status==='open').length>0&&<span className="navcount">{bugs.filter(b=>b.status==='open').length}</span>}</button>)}</nav>
-      <div className="side-bottom"><div className="local"><i/>Local workspace</div><small>Data stored on this computer</small><small>v0.1.0 · Community</small></div>
+      <div className="side-bottom"><div className="local"><i/>Local workspace</div><small>Data stored on this computer</small><small>v0.2.0 · Community</small></div>
     </aside>
     <main><div className="topbar"><div className="crumb">Workspace <span>/</span> <b>{data?.project.name||'Project'}</b></div><button className="secondary compact" disabled={!data} onClick={exportData}>Export JSON ↓</button></div>
       <section className="content">
@@ -84,14 +99,15 @@ function App(){
           <section className="panel"><div className="panel-head"><div><h2>Recent runs</h2><p>Actual execution results, not sample statistics.</p></div><button className="secondary compact" onClick={()=>go('Runs')}>View all →</button></div>{runs.length?runRows(runs.slice(0,5)):<Empty title="No runs yet" description="Execute a sample check to see the results here." action={<button className="primary" onClick={()=>go('Test cases')}>Open test cases</button>}/>}</section>
         </>}
         {data&&page==='Test cases'&&<section className="panel">{searchbar('Search test cases',['manual','api','browser'])}{filteredCases.length?<div className="table-wrap"><table><thead><tr><th>Test case</th><th>Suite</th><th>Type</th><th>Priority</th><th>Latest result</th><th>Actions</th></tr></thead><tbody>{filteredCases.map(c=><tr key={c.id}><td><b>{c.title}</b><small>{titleId('TC',c.id)}</small></td><td>{c.suite}</td><td><Badge value={c.kind}/></td><td><Badge value={c.priority}/></td><td><Badge value={last.get(c.id)?.status||'not_run'}/></td><td><div className="inline-actions"><button className="secondary compact" onClick={()=>setModal({type:'caseDetail',case:c})}>View</button><button className="primary compact" onClick={()=>runCase(c)}>{c.kind==='manual'?'Record':'Run'}</button></div></td></tr>)}</tbody></table></div>:<Empty title="No matching test cases" description="Create a case or change your filters."/>}</section>}
+        {data&&page==='Recorder'&&<RecorderPage key={projectId} projectId={projectId} environments={environments} api={api} onReview={steps=>setModal({type:'case',draft:{kind:'browser',suite:'Recorded',priority:'medium',title:'Recorded browser check',steps:'Review captured interactions and add an assertion.',expected:'',automation:steps}})}/>}
         {data&&page==='Runs'&&<><section className="panel">{searchbar('Search executions',['queued','running','passed','failed','blocked','skipped','cancelled'])}{filteredRuns.length?runRows(filteredRuns):<Empty title="No matching executions" description="Run an automated check or record a manual result."/>}</section>{detailRun&&<section className="panel detail"><div className="panel-head"><div><h2>{titleId('RUN',detailRun.id)} · {detailRun.title}</h2><p>{stamp(detailRun.started_at)} · {detailRun.environment||'Manual execution'}</p></div><Badge value={detailRun.status}/></div><p>{detailRun.notes||'Awaiting result…'}</p><pre className="console" aria-label="Execution logs">{detailRun.logs.length?detailRun.logs.map(l=>'['+new Date(l.at).toLocaleTimeString()+'] '+l.message).join('\n'):'No automation logs.'}</pre><div className="inline-actions">{detailRun.evidence&&<a className="secondary compact" href={'/api/runs/'+detailRun.id+'/evidence/screenshot'}>Download screenshot</a>}{detailRun.kind==='browser'&&['passed','failed'].includes(detailRun.status)&&<a className="secondary compact" href={'/api/runs/'+detailRun.id+'/evidence/trace'}>Download trace (if captured)</a>}{detailRun.status==='failed'&&<button className="primary" onClick={()=>createBug(detailRun)}>Create bug from failure</button>}</div></section>}</>}
         {data&&page==='Bug reports'&&<section className="panel">{searchbar('Search bug reports',['open','in_progress','resolved','closed'])}{filteredBugs.length?<div className="table-wrap"><table><thead><tr><th>Bug</th><th>Severity</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody>{filteredBugs.map(b=><tr key={b.id}><td><button className="linkbtn" onClick={()=>setModal({type:'bugDetail',bug:b})}>{b.title}</button><small>{titleId('BUG',b.id)}</small></td><td><Badge value={b.severity}/></td><td><Badge value={b.status}/></td><td>{stamp(b.created_at)}</td><td><select aria-label={'Status of '+b.title} value={b.status} onChange={e=>execute('/bugs/'+b.id,'PATCH',{status:e.target.value},'Bug status updated.').catch(e=>setError(e.message))}>{['open','in_progress','resolved','closed'].map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}</select></td></tr>)}</tbody></table></div>:<Empty title="No matching bugs" description="Report a defect manually or create one from a failed run."/>}</section>}
-        {data&&page==='Environments'&&<><div className="callout"><b>Local-only execution</b><p>Testigo v0.1 accepts loopback targets with explicit ports. Production and remote systems are not supported.</p></div><section className="panel"><div className="table-wrap"><table><thead><tr><th>Name</th><th>Origin</th><th>Authorization</th></tr></thead><tbody>{environments.map(e=><tr key={e.id}><td><b>{e.name}</b></td><td className="code">{e.origin}</td><td><Badge value={e.authorized?'authorized':'blocked'}/></td></tr>)}</tbody></table></div>{!environments.length&&<Empty title="No environments" description="Add an authorized local target to execute automated tests."/>}</section></>}
+        {data&&page==='Environments'&&<><div className="callout"><b>Local-only execution</b><p>Testigo accepts loopback targets with explicit ports. Production and remote systems are not supported.</p></div><section className="panel"><div className="table-wrap"><table><thead><tr><th>Name</th><th>Origin</th><th>Authorization</th></tr></thead><tbody>{environments.map(e=><tr key={e.id}><td><b>{e.name}</b></td><td className="code">{e.origin}</td><td><Badge value={e.authorized?'authorized':'blocked'}/></td></tr>)}</tbody></table></div>{!environments.length&&<Empty title="No environments" description="Add an authorized local target to execute automated tests."/>}</section></>}
       </section>
     </main>
-    {modal&&<Modal title={{project:'New project',case:modal.case?'Edit test case':'New test case',env:'Add environment',run:modal.case?.kind==='manual'?'Record manual result':'Run automated test',bug:'Report bug',caseDetail:'Test case details',bugDetail:'Bug details'}[modal.type]} onClose={close}>
-      {modal.type==='project'&&<Form onClose={close} label="Create project" onSave={async b=>{const r=await api('/projects','POST',b);await loadProjects();setProjectId(r.id);setPage('Overview');setNotice('Project created.');}}><Field name="Project name"><input name="name" required maxLength={100}/></Field><Field name="Description"><textarea name="description" rows={3}/></Field></Form>}
-      {modal.type==='case'&&<CaseForm initial={modal.case} onClose={close} onSave={b=>execute(modal.case?'/cases/'+modal.case.id:'/projects/'+projectId+'/cases',modal.case?'PUT':'POST',b,'Test case saved.')}/>}
+    {modal&&<Modal title={{project:'New project',case:modal.case?'Edit test case':'New test case',env:'Add environment',run:modal.case?.kind==='manual'?'Record manual result':'Run automated test',bug:'Report bug',caseDetail:'Test case details',bugDetail:'Bug details'}[modal.type]} onClose={close} wide={modal.type==='case'}>
+      {modal.type==='project'&&<Form onClose={close} label="Create project" onSave={async b=>{const r=await api('/projects','POST',b);await loadProjects();switchProject(r.id);setPage('Overview');setNotice('Project created.');}}><Field name="Project name"><input name="name" required maxLength={100}/></Field><Field name="Description"><textarea name="description" rows={3}/></Field></Form>}
+      {modal.type==='case'&&<CaseForm initial={modal.case||modal.draft} onClose={close} onSave={async b=>{await execute(modal.case?'/cases/'+modal.case.id:'/projects/'+projectId+'/cases',modal.case?'PUT':'POST',b,'Test case saved.');setPage('Test cases');}}/>}
       {modal.type==='env'&&<Form onClose={close} label="Add environment" onSave={b=>execute('/projects/'+projectId+'/environments','POST',{...b,authorized:b.authorized==='on'},'Environment added.')}><Field name="Environment name"><input name="name" required/></Field><Field name="Local origin"><input name="origin" placeholder="http://127.0.0.1:3000" required/></Field><label className="check"><input type="checkbox" name="authorized" required/>I own or have permission to test this local application.</label></Form>}
       {modal.type==='run'&&<Form onClose={close} label={modal.case.kind==='manual'?'Save result':'Start run'} onSave={async b=>{const r=await execute('/cases/'+modal.case.id+'/runs','POST',{...b,environment_id:Number(b.environment_id),authorized:b.authorized==='on'},'Execution recorded.');setPage('Runs');setSelectedRun(r.id);}}><h3>{modal.case.title}</h3><Field name="Steps"><div className="preserve">{modal.case.steps}</div></Field><Field name="Expected"><div className="preserve">{modal.case.expected}</div></Field>{modal.case.kind==='manual'?<><Field name="Outcome"><select name="status">{['passed','failed','blocked','skipped'].map(s=><option key={s}>{s}</option>)}</select></Field><Field name="Actual result / notes"><textarea name="notes" rows={3} placeholder="Required if failed"/></Field></>:<><Field name="Target environment"><select name="environment_id" required defaultValue=""><option value="" disabled>Select target</option>{environments.map(e=><option key={e.id} value={e.id}>{e.name} · {e.origin}</option>)}</select></Field><label className="check"><input type="checkbox" name="authorized" required/>Confirm that this target is authorized for testing.</label></>}</Form>}
       {modal.type==='bug'&&<Form onClose={close} label="Create bug" onSave={b=>execute('/projects/'+projectId+'/bugs','POST',{...b,run_id:modal.run?.id},'Bug report created.')}><Field name="Title"><input name="title" required defaultValue={modal.run?'Failure: '+modal.run.title:''}/></Field><Field name="Severity"><select name="severity" defaultValue="medium">{['low','medium','high','critical'].map(s=><option key={s}>{s}</option>)}</select></Field><Field name="Steps"><textarea name="steps" rows={3} required defaultValue={modal.case?.steps}/></Field><Field name="Expected result"><textarea name="expected" required defaultValue={modal.case?.expected}/></Field><Field name="Actual result"><textarea name="actual" required defaultValue={modal.run?.notes}/></Field></Form>}
