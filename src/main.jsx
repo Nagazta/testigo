@@ -13,7 +13,7 @@ async function api(path,method='GET',data){
 }
 function Badge({value}){return <span className={'badge '+value}>{statusLabel(value)}</span>}
 function Empty({title,description,action}){return <div className="empty"><div className="empty-mark">◎</div><h3>{title}</h3><p>{description}</p>{action}</div>}
-function Modal({title,children,onClose,wide=false}){const ref=useRef();useEffect(()=>{ref.current.showModal();},[]);return <dialog ref={ref} onCancel={onClose} className={wide?'wide-dialog':undefined}><div className="dialog-head"><h2>{title}</h2><button className="icon-btn" onClick={onClose} aria-label="Close dialog">×</button></div>{children}</dialog>}
+function Modal({title,children,onClose,wide=false}){const ref=useRef();useEffect(()=>{ref.current.showModal();},[]);return <dialog aria-labelledby="dialog-title" ref={ref} onCancel={onClose} className={wide?'wide-dialog':undefined}><div className="dialog-head"><h2 id="dialog-title">{title}</h2><button className="icon-btn" onClick={onClose} aria-label="Close dialog">×</button></div>{children}</dialog>}
 function Field({name,children}){return <label className="field"><span>{name}</span>{children}</label>}
 function Form({children,onSave,onClose,label='Save'}){
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);

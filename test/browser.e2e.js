@@ -188,7 +188,7 @@ test('QA tools generate synthetic data and review AI drafts without automatic pe
   await page.getByText('Reviewed AI draft',{exact:true}).waitFor();
   assert.equal(store.get("SELECT count(*) n FROM cases").n,3);
   await page.getByRole('button',{name:'Open editable test case'}).click();
-  await page.getByLabel('Title').fill('Reviewed and edited');
+  await page.getByRole('dialog',{name:'New test case'}).getByRole('textbox',{name:'Title',exact:true}).fill('Reviewed and edited');
   await page.getByRole('button',{name:'Create test case'}).click();
   await page.getByText('Reviewed and edited',{exact:true}).waitFor();
   assert.equal(store.get("SELECT count(*) n FROM cases").n,4);
