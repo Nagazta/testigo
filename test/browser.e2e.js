@@ -166,3 +166,50 @@ test('race lab UI configures and runs the atomic fixture with persisted results'
   const run=store.get("SELECT runs.* FROM runs JOIN cases ON cases.id=runs.case_id WHERE cases.title='Seat contention example'");
   assert.equal(run.status,'passed');assert.equal(JSON.parse(run.metrics).cleanup,'completed');
 });
+
+test('QA tools generate synthetic data and review AI drafts without automatic persistence',async t=>{
+  const store=openStore(':memory:'),app=createApp({store}),base=await listen(app);
+  t.after(()=>{app.close();store.db.close();});
+  const browser=await chromium.launch();t.after(()=>browser.close());
+  const page=await browser.newPage();page.setDefaultTimeout(10000);await page.goto(base);
+  await page.getByRole('button',{name:'QA tools',exact:true}).click();
+  await page.getByLabel('Account count').fill('3');
+  await page.getByRole('button',{name:'Generate data'}).click();
+  await page.getByText('3 rows',{exact:true}).waitFor();
+  assert.match(await page.locator('.data-preview').innerText(),/@example\.invalid/);
+  await page.getByRole('button',{name:'Test templates',exact:true}).click();
+  await page.getByLabel('Feature name').fill('Synthetic booking');
+  await page.getByRole('button',{name:'Draft test cases'}).click();
+  await page.getByText('Synthetic booking: Happy path',{exact:true}).waitFor();
+  assert.equal(store.get("SELECT count(*) n FROM cases").n,3);
+  await page.getByRole('button',{name:'AI draft handoff',exact:true}).click();
+  await page.getByLabel('Paste AI JSON output').fill(JSON.stringify([{title:'Reviewed AI draft',suite:'Drafts',priority:'medium',steps:'Use a synthetic input.',expected:'Visible'}]));
+  await page.getByRole('button',{name:'Review imported drafts'}).click();
+  await page.getByText('Reviewed AI draft',{exact:true}).waitFor();
+  assert.equal(store.get("SELECT count(*) n FROM cases").n,3);
+  await page.getByRole('button',{name:'Open editable test case'}).click();
+  await page.getByRole('dialog',{name:'New test case'}).getByRole('textbox',{name:'Title',exact:true}).fill('Reviewed and edited');
+  await page.getByRole('button',{name:'Create test case'}).click();
+  await page.getByText('Reviewed and edited',{exact:true}).waitFor();
+  assert.equal(store.get("SELECT count(*) n FROM cases").n,4);
+});
+
+test('insights screen opens archived run evidence and generates a real PDF',async t=>{
+  const store=openStore(':memory:');
+  const run=(caseId,status)=>store.insert("INSERT INTO runs(case_id,environment_id,status,started_at,finished_at,notes) VALUES(?,1,?,'2026-01-01','2026-01-01','Evidence')",caseId,status);
+  run(1,'passed');run(1,'failed');run(1,'passed');const archived=run(1,'failed');
+  for(let i=0;i<205;i++)run(2,'passed');
+  const app=createApp({store}),base=await listen(app);t.after(()=>{app.close();store.db.close();});
+  const browser=await chromium.launch();t.after(()=>browser.close());
+  const page=await browser.newPage();page.setDefaultTimeout(10000);await page.goto(base);
+  await page.getByRole('button',{name:'Insights',exact:true}).click();
+  await page.getByText('Flaky candidate · 3 changes',{exact:true}).waitFor();
+  await page.getByLabel('Insight filter').selectOption('regression');
+  await page.getByRole('row').filter({hasText:'Check service health'}).getByRole('button',{name:'Latest run',exact:true}).click();
+  const label='RUN-'+String(archived).padStart(4,'0')+' · Check service health';
+  await page.getByRole('heading',{name:label,exact:true}).waitFor();
+  const pdf=await fetch(base+'/api/projects/1/report.pdf');
+  assert.equal(pdf.status,200);
+  assert.equal(pdf.headers.get('content-type'),'application/pdf');
+  const buf=Buffer.from(await pdf.arrayBuffer());assert.equal(buf.subarray(0,5).toString(),'%PDF-');assert.ok(buf.length>1000);
+});
