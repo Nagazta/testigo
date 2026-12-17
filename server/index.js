@@ -7,6 +7,9 @@ import {createRunner} from './runner.js';
 import {createRecorder} from './recorder.js';
 import {HttpError,requireValue,str,choice,id,localOrigin,automation,TEST_KINDS} from './validation.js';
 import {parseManualCases,exportCases} from './csv.js';
+import {projectInsights} from './insights.js';
+import {generateData,generateDrafts} from './test-data.js';
+import {renderReport,renderPdf} from './report.js';
 const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.zip':'application/zip'};
 const now=()=>new Date().toISOString();
 async function body(req){
@@ -47,6 +50,25 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         return json(res,201,{id:store.insert('INSERT INTO projects(name,description) VALUES(?,?)',name,description)});
       }
       let match;
+      if(m==='POST'&&p==='/api/tools/data')return json(res,200,{rows:generateData(await body(req))});
+      if(m==='POST'&&p==='/api/tools/drafts')return json(res,200,{drafts:generateDrafts(await body(req))});
+      if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/runs\/(\d+)$/))){
+        const project=exists('projects',match[1]),runId=id(match[2]);
+        const r=store.get('SELECT runs.*,cases.title,cases.kind,cases.revision,environments.name AS environment FROM runs JOIN cases ON cases.id=runs.case_id LEFT JOIN environments ON environments.id=runs.environment_id WHERE runs.id=? AND cases.project_id=?',runId,project.id);
+        requireValue(r,'Run not found in project.',404);
+        return json(res,200,{...r,logs:JSON.parse(r.logs),metrics:r.metrics?JSON.parse(r.metrics):null});
+      }
+      if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/insights$/))){
+        const project=exists('projects',match[1]);
+        return json(res,200,projectInsights(store,project.id));
+      }
+      if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/report\.(html|pdf)$/))){
+        const project=exists('projects',match[1]),format=match[2];
+        const report=renderReport(project,projectInsights(store,project.id));
+        const content=format==='pdf'?await renderPdf(report):report;
+        res.writeHead(200,{'content-type':format==='pdf'?'application/pdf':'text/html; charset=utf-8','content-disposition':`attachment; filename="testigo-project-${project.id}-report.${format}"`,'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'",'cache-control':'no-store'});
+        res.end(content);return;
+      }
       if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)$/))){
         const project=exists('projects',match[1]);
         return json(res,200,{project,environments:store.all('SELECT * FROM environments WHERE project_id=? ORDER BY id',project.id),cases:store.all('SELECT cases.*, (SELECT status FROM runs WHERE case_id=cases.id ORDER BY id DESC LIMIT 1) AS latest_status, EXISTS(SELECT 1 FROM runs WHERE case_id=cases.id) AS has_runs FROM cases WHERE project_id=? ORDER BY id DESC',project.id).map(c=>({...c,automation:c.automation?JSON.parse(c.automation):null})),runs:store.all('SELECT runs.*,cases.title,cases.kind,cases.revision,environments.name AS environment FROM runs JOIN cases ON cases.id=runs.case_id LEFT JOIN environments ON environments.id=runs.environment_id WHERE cases.project_id=? ORDER BY runs.id DESC LIMIT 200',project.id).map(r=>({...r,logs:JSON.parse(r.logs),metrics:r.metrics?JSON.parse(r.metrics):null})),bugs:store.all('SELECT * FROM bugs WHERE project_id=? ORDER BY id DESC',project.id)});

@@ -23,7 +23,7 @@ npm start
 
 Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API testing; browser tests will report a failure with instructions if Chromium is missing.
 
-## What's in v0.3.0
+## What's in v0.4.0
 
 - Separate project workspaces and authorized local environments.
 - Manual test cases, grouped by suite; priority, steps, expected results and recorded outcomes.
@@ -35,6 +35,10 @@ Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API 
 - Actual dashboard metrics derived from latest revisions, version history preserving executions, manual CSV import, case CSV export, and project JSON export.
 - Concurrent API workloads (2–10 users, 1–5 rounds) with individual outcomes and p50/p95/max latency.
 - Disposable reservation race lab with working atomic and intentionally flawed synthetic fixtures; invariant checks and cleanup evidence.
+- Quality insights for comparable runs: regressions, recoveries, potential flakiness, and descriptive latency changes.
+- Local synthetic account, numeric boundary and text length data generation with JSON export.
+- Optional provider-independent AI draft handoff via copy/paste and reviewable rule-based templates; no automatic network requests or AI verdicts.
+- Standalone HTML and real PDF quality reports, rendered locally.
 - Persistent SQLite database under `data/`; no mandatory AI, cloud service or credentials.
 - Included demo test cases with **no** fabricated execution history.
 
@@ -67,6 +71,16 @@ The recorder captures supported click and input interactions in the main page, n
 - Create a **Concurrent API requests** case, configure the request, optional exact JSON assertion and response-time budget, and choose 2–10 users and 1–5 rounds (up to 50 requests). Each round issues real overlapping GET/HEAD requests to the explicitly authorized loopback environment. The result includes status, elapsed time and assertion verdict per request, plus nearest-rank p50/p95 and maximum latency. This is a small regression workload, not an industrial-scale load-testing benchmark.
 - Create a **Reservation race lab** case. Choose the atomic fixture to verify one success and all other requests rejected, or the intentionally unsafe demo to see a reproducible double-booking failure. No external target is needed. The isolated fixture and synthetic actors are created for that run only; the runner shuts down the listener and clears its own data even if the invariant fails. Arbitrary mutation requests and cleanup of external data are not supported.
 - Use **Import CSV** for up to 100 manual cases per batch. Required headers: `title,suite,priority,steps,expected`. Quote cells with commas or line breaks; priorities are low, medium, high or critical. A failed validation rejects the entire import. **Export cases CSV** includes all revisions and automation configurations; it is a report, not a re-importable template. Use project JSON export for richer data.
+
+## Insights, test data and draft assistance
+
+Open **Insights** to compare the most recent two passed/failed executions of the same current case revision and environment. A regression means pass followed by fail; recovery means fail followed by pass. Blocked, skipped, cancelled, queued and running outcomes are excluded from comparisons. Potential flakiness requires at least four automated verdicts, both pass and fail, and two or more transitions over the last ten verdicts. These are review signals, not proof of a flaky test or root cause. Open the individual runs for evidence. p95 changes are descriptive only.
+
+Use **QA tools** to generate synthetic accounts (seeded, with non-routable example.invalid emails), numeric boundary cases, or text length boundary cases. Export JSON for use in your own fixtures; generation does not mutate any application. The template generator creates generic manual test drafts that require actual requirements and human review.
+
+The optional **AI draft handoff** offers a provider-independent prompt and JSON import for manual case or bug report drafts. Copy a prompt into a provider of your choosing, use sanitized requirements or observations, and paste only its JSON response. Review and edit the draft in the normal form before saving. Testigo does not itself call any AI API, store API keys or transmit project data. Never send proprietary or personal data to third-party tools without permission. Templates and model drafts are suggestions, not test execution evidence.
+
+Download **HTML report** or **PDF report** from Insights. PDF generation uses locally installed Chromium, without remote resources; if Chromium is unavailable, download HTML and print to PDF from your browser. Reports include aggregate counts, up to 100 case/environment comparisons and up to 100 current cases (explicitly labeled), and bug status counts. They exclude raw logs, automation configs and response bodies, but project and test names are still included: review before sharing externally.
 
 ## Automation format
 

@@ -26,12 +26,15 @@
 - [x] Race-condition scenarios against disposable synthetic fixtures, with cleanup evidence
 - [ ] Authorized mutation tests against owned applications with tracked data and cleanup
 - [ ] Independent load runner for larger workloads
-- [ ] Flaky test analysis and reliable regression comparisons
+- [x] Comparable-run regression and recovery signals and potential flaky-test detection (v0.4)
 
 ## v0.4 — Optional AI assistance
-- Provider-independent test suggestions, reviewable automation drafts and bug analysis
-- Human review required; AI does not decide pass/fail
-- Secrets redacted before any optional provider request; opt-in only
+- [x] Deterministic synthetic accounts and boundary data, JSON export
+- [x] Rule-based manual test suggestions and provider-independent manual AI JSON handoff for case/bug drafts
+- [x] Human review required; AI does not decide pass/fail
+- [x] HTML/PDF summary reports
+- [ ] Optional direct provider integration with secure secret references and explicit consent; no data transmission in current release
+- [ ] Advanced AI automation generation with validation and redaction
 
 ## v0.5 — Collaboration
 - GitHub integration, CI reports and review workflow
