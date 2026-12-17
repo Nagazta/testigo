@@ -23,7 +23,17 @@ export function openStore(path = 'data/testigo.sqlite') {
     if(!caseColumns.has('revision'))db.exec('ALTER TABLE cases ADD COLUMN revision INTEGER NOT NULL DEFAULT 1');
     if(!caseColumns.has('superseded_by'))db.exec('ALTER TABLE cases ADD COLUMN superseded_by INTEGER REFERENCES cases(id)');
     if(!runColumns.has('metrics'))db.exec('ALTER TABLE runs ADD COLUMN metrics TEXT');
-    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS case_revision ON cases(root_id,revision) WHERE root_id IS NOT NULL; COMMIT');
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS case_revision ON cases(root_id,revision) WHERE root_id IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS requirements(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),title TEXT NOT NULL,description TEXT NOT NULL,required INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS requirement_cases(requirement_id INTEGER NOT NULL REFERENCES requirements(id),root_id INTEGER NOT NULL REFERENCES cases(id),PRIMARY KEY(requirement_id,root_id));
+      CREATE TABLE IF NOT EXISTS test_plans(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),title TEXT NOT NULL,description TEXT NOT NULL,environment_id INTEGER REFERENCES environments(id),created_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS plan_cases(plan_id INTEGER NOT NULL REFERENCES test_plans(id),case_id INTEGER NOT NULL REFERENCES cases(id),PRIMARY KEY(plan_id,case_id));
+      CREATE TABLE IF NOT EXISTS planning_events(id INTEGER PRIMARY KEY,project_id INTEGER NOT NULL REFERENCES projects(id),action TEXT NOT NULL,entity_id INTEGER NOT NULL,created_at TEXT NOT NULL);
+    `);
+    if(!runColumns.has('plan_id'))db.exec('ALTER TABLE runs ADD COLUMN plan_id INTEGER REFERENCES test_plans(id)');
+    if(!columns('bugs').has('issue_url'))db.exec('ALTER TABLE bugs ADD COLUMN issue_url TEXT');
+    db.exec('CREATE INDEX IF NOT EXISTS plan_run_lookup ON runs(plan_id,case_id,id); COMMIT');
   }catch(error){db.exec('ROLLBACK');db.close();throw error;}
   const q = sql => db.prepare(sql);
   const all = (sql,...params) => q(sql).all(...params);

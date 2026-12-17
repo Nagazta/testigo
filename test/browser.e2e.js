@@ -213,3 +213,37 @@ test('insights screen opens archived run evidence and generates a real PDF',asyn
   assert.equal(pdf.headers.get('content-type'),'application/pdf');
   const buf=Buffer.from(await pdf.arrayBuffer());assert.equal(buf.subarray(0,5).toString(),'%PDF-');assert.ok(buf.length>1000);
 });
+
+test('planning UI links a mandatory requirement, pins a manual case and records plan-specific evidence',async t=>{
+  const store=openStore(':memory:'),app=createApp({store}),base=await listen(app);t.after(()=>{app.close();store.db.close()});
+  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();page.setDefaultTimeout(10000);await page.goto(base);
+  await page.getByRole('button',{name:'Planning',exact:true}).click();
+  await page.getByRole('button',{name:'+ New requirement',exact:true}).click();
+  await page.getByLabel('Requirement title').fill('Keyboard access');
+  await page.getByLabel('Acceptance criteria').fill('Focus must be visible.');
+  await page.getByRole('checkbox',{name:/Verify keyboard focus/}).check();
+  await page.getByRole('button',{name:'Create requirement',exact:true}).click();
+  await page.getByText('Keyboard access',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'+ New plan',exact:true}).click();
+  await page.getByLabel('Plan name').fill('Accessibility release');
+  await page.getByRole('checkbox',{name:/Verify keyboard focus/}).check();
+  await page.getByRole('button',{name:'Create plan',exact:true}).click();
+  await page.getByText('Not ready',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Record plan result',exact:true}).click();
+  await page.getByRole('button',{name:'Save result',exact:true}).click();
+  await page.getByText('Ready for review',{exact:true}).waitFor();
+  const r=store.get('SELECT * FROM runs WHERE plan_id IS NOT NULL');assert.equal(r.status,'passed');assert.equal(r.case_id,3);
+});
+
+test('bug issue handoff stores only a reviewed GitHub link, not a remote issue',async t=>{
+  const store=openStore(':memory:'),app=createApp({store}),base=await listen(app);t.after(()=>{app.close();store.db.close()});
+  store.insert("INSERT INTO bugs(project_id,title,severity,expected,actual,steps,created_at) VALUES(1,'Example defect','medium','Visible','Missing','Click','2026-01-01')");
+  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();page.setDefaultTimeout(10000);await page.goto(base);
+  await page.getByRole('button',{name:'Bug reports'}).click();
+  await page.getByRole('button',{name:'Example defect',exact:true}).click();
+  assert.match(await page.getByLabel('Issue Markdown draft').inputValue(),/## Expected result/);
+  await page.getByLabel('GitHub issue URL').fill('https://github.com/example/repo/issues/7');
+  await page.getByRole('button',{name:'Save issue link'}).click();
+  await page.getByRole('link',{name:'Open linked GitHub issue'}).waitFor();
+  assert.equal(store.get("SELECT issue_url FROM bugs WHERE title='Example defect'").issue_url,'https://github.com/example/repo/issues/7');
+});

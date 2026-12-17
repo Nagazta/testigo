@@ -72,9 +72,9 @@ export function createRunner(store,{evidenceDir='data/evidence',api=runApi,brows
     }finally{clearTimeout(deadline);active=null;void drain();}
   }
   return {
-    enqueue(testCase,env){
+    enqueue(testCase,env,planId=null){
       if(queue.length>=20)throw new Error('Queue is full; wait for existing runs.');
-      const id=store.insert('INSERT INTO runs(case_id,environment_id,status,started_at) VALUES(?,?,?,?)',testCase.id,env?.id??null,'queued',now());
+      const id=store.insert('INSERT INTO runs(case_id,environment_id,status,started_at,plan_id) VALUES(?,?,?,?,?)',testCase.id,env?.id??null,'queued',now(),planId);
       queue.push({id,case:testCase,env});void drain();return id;
     },
     cancel(id){

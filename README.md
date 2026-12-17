@@ -23,7 +23,7 @@ npm start
 
 Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API testing; browser tests will report a failure with instructions if Chromium is missing.
 
-## What's in v0.4.0
+## What's in v0.5.0
 
 - Separate project workspaces and authorized local environments.
 - Manual test cases, grouped by suite; priority, steps, expected results and recorded outcomes.
@@ -39,6 +39,9 @@ Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API 
 - Local synthetic account, numeric boundary and text length data generation with JSON export.
 - Optional provider-independent AI draft handoff via copy/paste and reviewable rule-based templates; no automatic network requests or AI verdicts.
 - Standalone HTML and real PDF quality reports, rendered locally.
+- Release test plans pin exact case revisions and intended environment, with plan-specific results and requirement coverage.
+- Release readiness review signals for coverage gaps, outdated cases, failed/unexecuted cases and unresolved high/critical defects.
+- Headless CI plan manifest execution with JSON and JUnit reports, and GitHub issue draft/link handoff.
 - Persistent SQLite database under `data/`; no mandatory AI, cloud service or credentials.
 - Included demo test cases with **no** fabricated execution history.
 
@@ -54,7 +57,7 @@ For custom targets, start your own application first and add its origin (e.g. `h
 
 ## Visual editor and browser recorder
 
-Create a browser test from **Test cases → New test case → Browser steps**. Use the visual editor to add Navigate, Click, Fill, Assert visible or Assert text steps, and move or remove steps. The first step navigates; at least one assertion is required before saving. A case that already has execution history cannot be edited; open its details and select **New revision** instead. Earlier revisions and their runs remain viewable.
+Create a browser test from **Test cases → New test case → Browser steps**. Use the visual editor to add Navigate, Click, Fill, Assert visible or Assert text steps, and move or remove steps. The first step navigates; at least one assertion is required before saving. A case that already has execution history or is pinned in a test plan cannot be edited; open its details and select **New revision** instead. Earlier revisions and their runs remain viewable.
 
 For recorded steps:
 
@@ -81,6 +84,28 @@ Use **QA tools** to generate synthetic accounts (seeded, with non-routable examp
 The optional **AI draft handoff** offers a provider-independent prompt and JSON import for manual case or bug report drafts. Copy a prompt into a provider of your choosing, use sanitized requirements or observations, and paste only its JSON response. Review and edit the draft in the normal form before saving. Testigo does not itself call any AI API, store API keys or transmit project data. Never send proprietary or personal data to third-party tools without permission. Templates and model drafts are suggestions, not test execution evidence.
 
 Download **HTML report** or **PDF report** from Insights. PDF generation uses locally installed Chromium, without remote resources; if Chromium is unavailable, download HTML and print to PDF from your browser. Reports include aggregate counts, up to 100 case/environment comparisons and up to 100 current cases (explicitly labeled), and bug status counts. They exclude raw logs, automation configs and response bodies, but project and test names are still included: review before sharing externally.
+
+## Release planning and CI
+
+Open **Planning** to create mandatory or optional requirements with acceptance criteria. Link requirements to the current cases; links follow the case lineage when a new revision is created. Create a plan of 1–20 current case revisions with a fixed authorized environment if it includes API, browser or concurrent automation. Once included, those revisions are immutable; create a new revision rather than editing a planned case. A superseded revision makes that plan outdated. Record or run each plan case from its plan. Unrelated executions never satisfy the plan.
+
+A plan is **Ready for review** only when all its exact current cases have passed within that plan, every mandatory project requirement has at least one current planned case, and no unresolved high/critical project defects remain. The gate uses live project requirements and defects, not a release authorization or an assurance that software has no defects. Review acceptance criteria and risk with your stakeholders.
+
+**Download CI manifest** exports automated cases only (manual exclusions are counted; stale plans cannot be exported). It contains target and test configuration, including synthetic fill values: inspect before committing or sharing. The CLI runs an exported manifest against an explicitly authorized local application:
+
+```bash
+npm run test:plan -- --manifest path/to/plan.json --authorized --out data/ci
+```
+
+To try the included disposable demo without starting an application:
+
+```bash
+npm run test:plan -- --demo --manifest examples/demo-plan.json --out data/ci-demo
+```
+
+The CLI creates a unique report directory with JSON and JUnit XML, and browser evidence when relevant. Install Chromium before executing browser manifests. It exits 0 only when all automated cases pass, 1 for a failed/interrupted execution, or 2 for invalid configuration. The CI report is standalone evidence, not automatically imported back into the desktop plan. GitHub Actions runs the checked-in synthetic demo and uploads its JSON/JUnit evidence for seven days.
+
+Open a bug to copy its Markdown draft for manual GitHub issue creation; review and redact it first. Paste a valid existing GitHub issue URL to link it locally. Testigo does not send issue contents, create remote issues or synchronize statuses automatically. The local planning activity log captures plan/requirement/issue-link changes only; there is no authenticated user identity or tamper-resistant audit trail.
 
 ## Automation format
 

@@ -16,7 +16,8 @@
 - [x] Local interactive recorder prototype with explicit review and no recorded input values
 - [ ] Verify full interactive recorder against diverse real Chromium fixtures and desktop environments
 - [x] Manual case CSV import and case report export (v0.3)
-- [ ] Attachments, test plans and dedicated suite management
+- [x] Version-pinned test plans (v0.5)
+- [ ] Attachments and dedicated suite management
 - [ ] Stronger target controls; isolated runner process; configurable evidence retention
 - [x] Exact JSON property and latency assertions (v0.3)
 - [ ] Custom headers, schema validation and secure secret references
@@ -37,6 +38,10 @@
 - [ ] Advanced AI automation generation with validation and redaction
 
 ## v0.5 — Collaboration
-- GitHub integration, CI reports and review workflow
-- Authentication, roles, audit logs, synchronization, encrypted secrets
-- Threat modeling and operational hardening before any hosted release
+- [x] Requirement traceability and release readiness review signals
+- [x] Standalone headless CI manifest runner and JSON/JUnit reports
+- [x] Manual GitHub issue draft/link handoff; no remote writes
+- [x] Planning and issue-link activity history
+- [ ] Direct GitHub integration, CI result import
+- [ ] Authentication, roles, authenticated audit logs, synchronization, encrypted secrets
+- [ ] Threat modeling and operational hardening before any hosted release
