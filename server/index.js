@@ -4,6 +4,7 @@ import {resolve,extname,join,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {openStore,statuses} from './store.js';
 import {createRunner} from './runner.js';
+import {createRecorder} from './recorder.js';
 import {HttpError,requireValue,str,choice,id,localOrigin,automation} from './validation.js';
 const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.zip':'application/zip'};
 const now=()=>new Date().toISOString();
@@ -14,8 +15,9 @@ async function body(req){
   try{const data=JSON.parse(Buffer.concat(chunks).toString());requireValue(data&&typeof data==='object'&&!Array.isArray(data),'Expected an object.');return data;}catch{throw new HttpError(400,'Invalid JSON object.');}
 }
 function json(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));}
-export function createApp({store=openStore(),runnerOptions={},dist='dist',port=4317}={}){
+export function createApp({store=openStore(),runnerOptions={},recorderOptions={},dist='dist',port=4317}={}){
   const runner=createRunner(store,runnerOptions);
+  const recorder=createRecorder(recorderOptions);
   const exists=(table,raw)=>{const row=store.get(`SELECT * FROM ${table} WHERE id=?`,id(raw));requireValue(row,'Record not found.',404);return row;};
   const asCase=(b)=>{const kind=choice(b.kind,['manual','api','browser'],'test kind');return [str(b.title,'Title',{max:160}),str(b.suite||'General','Suite',{max:100}),choice(b.priority,['low','medium','high','critical'],'priority'),kind,str(b.steps,'Steps'),str(b.expected,'Expected result'),JSON.stringify(automation(kind,b.automation))];};
   const server=createServer(async(req,res)=>{
@@ -48,6 +50,20 @@ export function createApp({store=openStore(),runnerOptions={},dist='dist',port=4
         const project=exists('projects',match[1]);
         return json(res,200,{project,environments:store.all('SELECT * FROM environments WHERE project_id=? ORDER BY id',project.id),cases:store.all('SELECT * FROM cases WHERE project_id=? ORDER BY id DESC',project.id).map(c=>({...c,automation:c.automation?JSON.parse(c.automation):null})),runs:store.all('SELECT runs.*,cases.title,cases.kind,environments.name AS environment FROM runs JOIN cases ON cases.id=runs.case_id LEFT JOIN environments ON environments.id=runs.environment_id WHERE cases.project_id=? ORDER BY runs.id DESC LIMIT 200',project.id).map(r=>({...r,logs:JSON.parse(r.logs)})),bugs:store.all('SELECT * FROM bugs WHERE project_id=? ORDER BY id DESC',project.id)});
       }
+      if((match=p.match(/^\/api\/projects\/(\d+)\/recorder$/))){
+        const project=exists('projects',match[1]);
+        if(m==='GET')return json(res,200,{recording:recorder.current(project.id)});
+        if(m==='POST'){
+          const b=await body(req),env=exists('environments',b.environment_id);
+          requireValue(env.project_id===project.id&&env.authorized===1,'Environment is not authorized for this project.',403);
+          requireValue(b.authorized===true,'Confirm the target for this recording.');
+          return json(res,202,{recording:recorder.start({projectId:project.id,environmentId:env.id,origin:env.origin,path:str(b.path,'Start path',{max:1000})})});
+        }
+      }
+      if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/recorder\/([a-f0-9-]{36})\/stop$/))){
+        const project=exists('projects',match[1]);await body(req);
+        return json(res,200,{recording:recorder.stop(project.id,match[2])});
+      }
       if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/environments$/))){
         const project=exists('projects',match[1]),b=await body(req),name=str(b.name,'Name',{max:100}),origin=localOrigin(b.origin);
         requireValue(b.authorized===true,'Confirm you are authorized to test this local application.');
@@ -76,6 +92,7 @@ export function createApp({store=openStore(),runnerOptions={},dist='dist',port=4
         requireValue(env.project_id===c.project_id&&env.authorized===1,'Environment is not authorized for this project.',403);
         requireValue(b.authorized===true,'Confirm the target for this run.');
         localOrigin(env.origin);
+        automation(c.kind,JSON.parse(c.automation));
         requireValue(store.get("SELECT count(*) AS n FROM runs WHERE status IN ('queued','running')").n<20,'Execution queue is full.',409);
         return json(res,202,{id:runner.enqueue(c,env)});
       }
@@ -100,12 +117,13 @@ export function createApp({store=openStore(),runnerOptions={},dist='dist',port=4
       throw new HttpError(404,'Endpoint not found.');
     }catch(error){if(!res.headersSent){if(!error.status)console.error(error);json(res,error.status||500,{error:error.status?error.message:'Unexpected local server error.'});}else res.end();}
   });
+  server.once('close',()=>recorder.shutdown());
   return server;
 }
 export function createDemo(){
   return createServer((req,res)=>{
     if(req.url==='/health'){res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify({status:'healthy'}));}
-    if(req.url==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end('<!doctype html><html lang="en"><title>Testigo demo</title><h1>Testigo demo</h1><button onclick="this.textContent=\'Clicked\'">Try me</button></html>');}
+    if(req.url==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end('<!doctype html><html lang="en"><title>Testigo demo</title><h1>Testigo demo</h1><label for="demo-name">Demo name</label><input id="demo-name" type="text"><button onclick="this.textContent=\'Clicked\'">Try me</button></html>');}
     res.writeHead(404);res.end('Not found');
   });
 }

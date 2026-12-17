@@ -9,11 +9,13 @@
 - [ ] Complete real-browser acceptance tests in CI and review evidence behavior
 
 ## v0.2 — Usability and coverage
-- Versioned test cases and audited edits
-- Structured step editor instead of JSON; recorder prototype
-- Import/export CSV, attachments, test plans and dedicated suite management
-- Stronger target controls; isolated runner process; configurable evidence retention
-- Richer API assertions, headers and schema validation with secure secret references
+- [ ] Versioned test cases and audited edits
+- [x] Structured visual editor for API and browser tests
+- [x] Local interactive recorder prototype with explicit review and no recorded input values
+- [ ] Verify full interactive recorder against diverse real Chromium fixtures and desktop environments
+- [ ] Import/export CSV, attachments, test plans and dedicated suite management
+- [ ] Stronger target controls; isolated runner process; configurable evidence retention
+- [ ] Richer API assertions, headers and schema validation with secure secret references
 
 ## v0.3 — Advanced quality engineering
 - Authorized mutation tests with tracked test data and cleanup
