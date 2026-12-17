@@ -42,11 +42,15 @@ function CaseForm({initial,onSave,onClose}){
 }
 function App(){
   const [projects,setProjects]=useState([]),[projectId,setProjectId]=useState(null),[data,setData]=useState(null),[page,setPage]=useState('Overview'),[modal,setModal]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[selectedRun,setSelectedRun]=useState(null),[loading,setLoading]=useState(true);
-  const projectRef=useRef(null);projectRef.current=projectId;
+  const projectRef=useRef(null);
+  function switchProject(pid){
+    if(projectRef.current===pid)return;
+    projectRef.current=pid;setData(null);setSelectedRun(null);setModal(null);setProjectId(pid);
+  }
   async function loadProjects(){const list=await api('/projects');setProjects(list);return list;}
   async function refresh(pid=projectRef.current){if(!pid)return;const next=await api('/projects/'+pid);if(Number(projectRef.current)===Number(pid)){setData(next);setError('');}return next;}
-  useEffect(()=>{loadProjects().then(list=>setProjectId(list[0]?.id||null)).catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);
-  useEffect(()=>{if(!projectId)return;setData(null);setModal(null);setSelectedRun(null);refresh(projectId).catch(e=>setError(e.message));},[projectId]);
+  useEffect(()=>{loadProjects().then(list=>switchProject(list[0]?.id||null)).catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);
+  useEffect(()=>{if(!projectId)return;refresh(projectId).catch(e=>{if(projectRef.current===projectId)setError(e.message);});},[projectId]);
   const active=(data?.runs||[]).some(x=>['queued','running'].includes(x.status));
   useEffect(()=>{if(!projectId||!active)return;const timer=setInterval(()=>refresh(projectId).catch(e=>setError(e.message)),900);return()=>clearInterval(timer);},[projectId,active]);
   useEffect(()=>{setSearch('');setFilter('all');},[page]);
@@ -78,7 +82,7 @@ function App(){
   const detailRun=runs.find(x=>x.id===selectedRun);
   return <div className="shell">
     <aside className="sidebar"><div className="brand"><span className="brand-mark" aria-hidden="true">T.</span><div><strong>testigo<span className="brand-dot">.</span></strong><small>QUALITY ENGINEERING</small></div></div>
-      <div className="project-select"><label htmlFor="project">Project</label><select id="project" value={projectId||''} onChange={e=>setProjectId(Number(e.target.value))}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><button onClick={()=>setModal({type:'project'})}>+ New project</button></div>
+      <div className="project-select"><label htmlFor="project">Project</label><select id="project" value={projectId||''} onChange={e=>switchProject(Number(e.target.value))}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><button onClick={()=>setModal({type:'project'})}>+ New project</button></div>
       <div className="nav-label">WORKSPACE</div><nav aria-label="Workspace">{nav.map(([p,icon])=><button key={p} aria-current={page===p?'page':undefined} onClick={()=>go(p)}><span aria-hidden="true" className="navicon">{icon}</span>{p}{p==='Bug reports'&&bugs.filter(b=>b.status==='open').length>0&&<span className="navcount">{bugs.filter(b=>b.status==='open').length}</span>}</button>)}</nav>
       <div className="side-bottom"><div className="local"><i/>Local workspace</div><small>Data stored on this computer</small><small>v0.2.0 · Community</small></div>
     </aside>
@@ -102,7 +106,7 @@ function App(){
       </section>
     </main>
     {modal&&<Modal title={{project:'New project',case:modal.case?'Edit test case':'New test case',env:'Add environment',run:modal.case?.kind==='manual'?'Record manual result':'Run automated test',bug:'Report bug',caseDetail:'Test case details',bugDetail:'Bug details'}[modal.type]} onClose={close} wide={modal.type==='case'}>
-      {modal.type==='project'&&<Form onClose={close} label="Create project" onSave={async b=>{const r=await api('/projects','POST',b);await loadProjects();setProjectId(r.id);setPage('Overview');setNotice('Project created.');}}><Field name="Project name"><input name="name" required maxLength={100}/></Field><Field name="Description"><textarea name="description" rows={3}/></Field></Form>}
+      {modal.type==='project'&&<Form onClose={close} label="Create project" onSave={async b=>{const r=await api('/projects','POST',b);await loadProjects();switchProject(r.id);setPage('Overview');setNotice('Project created.');}}><Field name="Project name"><input name="name" required maxLength={100}/></Field><Field name="Description"><textarea name="description" rows={3}/></Field></Form>}
       {modal.type==='case'&&<CaseForm initial={modal.case||modal.draft} onClose={close} onSave={async b=>{await execute(modal.case?'/cases/'+modal.case.id:'/projects/'+projectId+'/cases',modal.case?'PUT':'POST',b,'Test case saved.');setPage('Test cases');}}/>}
       {modal.type==='env'&&<Form onClose={close} label="Add environment" onSave={b=>execute('/projects/'+projectId+'/environments','POST',{...b,authorized:b.authorized==='on'},'Environment added.')}><Field name="Environment name"><input name="name" required/></Field><Field name="Local origin"><input name="origin" placeholder="http://127.0.0.1:3000" required/></Field><label className="check"><input type="checkbox" name="authorized" required/>I own or have permission to test this local application.</label></Form>}
       {modal.type==='run'&&<Form onClose={close} label={modal.case.kind==='manual'?'Save result':'Start run'} onSave={async b=>{const r=await execute('/cases/'+modal.case.id+'/runs','POST',{...b,environment_id:Number(b.environment_id),authorized:b.authorized==='on'},'Execution recorded.');setPage('Runs');setSelectedRun(r.id);}}><h3>{modal.case.title}</h3><Field name="Steps"><div className="preserve">{modal.case.steps}</div></Field><Field name="Expected"><div className="preserve">{modal.case.expected}</div></Field>{modal.case.kind==='manual'?<><Field name="Outcome"><select name="status">{['passed','failed','blocked','skipped'].map(s=><option key={s}>{s}</option>)}</select></Field><Field name="Actual result / notes"><textarea name="notes" rows={3} placeholder="Required if failed"/></Field></>:<><Field name="Target environment"><select name="environment_id" required defaultValue=""><option value="" disabled>Select target</option>{environments.map(e=><option key={e.id} value={e.id}>{e.name} · {e.origin}</option>)}</select></Field><label className="check"><input type="checkbox" name="authorized" required/>Confirm that this target is authorized for testing.</label></>}</Form>}

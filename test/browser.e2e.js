@@ -20,11 +20,12 @@ test('UI creates a project and records a manual failure',async t=>{
   const store=openStore(':memory:'),app=createApp({store}),base=await listen(app);
   t.after(()=>{app.close();store.db.close();});
   const browser=await chromium.launch();t.after(()=>browser.close());
-  const page=await browser.newPage();
+  const page=await browser.newPage();page.setDefaultTimeout(10000);
   await page.goto(base);
   await page.getByRole('button',{name:'+ New project'}).click();
   await page.getByLabel('Project name').fill('UI acceptance');
   await page.getByRole('button',{name:'Create project'}).click();
+  await page.locator('.crumb b').filter({hasText:'UI acceptance'}).waitFor();
   await page.getByRole('button',{name:'+ New test case'}).click();
   await page.getByLabel('Title').fill('Check required field');
   await page.getByLabel('Steps to reproduce').fill('Submit empty form.');
@@ -71,7 +72,7 @@ test('visual browser editor adds, reorders, removes, and persists steps',async t
   const store=openStore(':memory:'),app=createApp({store}),base=await listen(app);
   t.after(()=>{app.close();store.db.close();});
   const browser=await chromium.launch();t.after(()=>browser.close());
-  const page=await browser.newPage();await page.goto(base);
+  const page=await browser.newPage();page.setDefaultTimeout(10000);await page.goto(base);
   await page.getByRole('button',{name:'+ New test case'}).click();
   await page.getByLabel('Title').fill('Visual browser case');
   await page.getByLabel('Test type').selectOption('browser');
@@ -100,7 +101,7 @@ test('recording review UI converts captured steps into a test case',async t=>{
   const app=createApp({store,recorderOptions:{launch}}),base=await listen(app);
   t.after(()=>{app.close();store.db.close();});
   const browser=await chromium.launch();t.after(()=>browser.close());
-  const page=await browser.newPage();await page.goto(base);
+  const page=await browser.newPage();page.setDefaultTimeout(10000);await page.goto(base);
   await page.getByRole('button',{name:'Recorder',exact:true}).click();
   await page.getByLabel('Environment',{exact:true}).selectOption('1');
   await page.getByRole('checkbox',{name:'I own or have permission to test this local application.'}).check();
