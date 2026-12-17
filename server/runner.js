@@ -2,30 +2,9 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {localOrigin,target,automation} from './validation.js';
 import {restrictedContext} from './browser-safety.js';
-export async function runApi({origin,config,signal,log}){
-  const timeout = AbortSignal.any([signal,AbortSignal.timeout(10000)]);
-  const url = target(origin,config.path);
-  log(config.method+' '+url);
-  const res=await fetch(url,{method:config.method,redirect:'error',signal:timeout,headers:{accept:'*/*'}});
-  log('HTTP '+res.status);
-  if(res.status!==config.status){await res.body?.cancel();throw new Error(`Expected HTTP ${config.status}; received ${res.status}.`);}
-  if(config.contains){
-    const reader=res.body?.getReader();
-    if(!reader)throw new Error('Expected a response body.');
-    let bytes=0,body=''; const decoder=new TextDecoder();
-    try{
-      while(true){
-        const {value,done}=await reader.read();if(done)break;
-        bytes+=value.byteLength;if(bytes>1024*1024)throw new Error('Response exceeded 1 MiB limit.');
-        body+=decoder.decode(value,{stream:true});
-      }
-      body+=decoder.decode();
-    }finally{await reader.cancel().catch(()=>{});}
-    if(!body.includes(config.contains))throw new Error('Expected response text was not found.');
-    log('Response text matched.');
-  }else await res.body?.cancel();
-  log('All assertions passed.');
-}
+import {runApi,runConcurrent} from './api-check.js';
+import {runRace} from './race-lab.js';
+export {runApi,runConcurrent,runRace};
 export async function runBrowser({origin,config,signal,log,evidenceDir,runId}){
   const { chromium }=await import('playwright');
   let browser,context,page;
@@ -66,7 +45,7 @@ export async function runBrowser({origin,config,signal,log,evidenceDir,runId}){
     await browser?.close().catch(()=>{});
   }
 }
-export function createRunner(store,{evidenceDir='data/evidence',api=runApi,browser=runBrowser}={}){
+export function createRunner(store,{evidenceDir='data/evidence',api=runApi,browser=runBrowser,concurrent=runConcurrent,race=runRace}={}){
   let active=null;const queue=[];
   const now=()=>new Date().toISOString();
   function finish(id,status,notes='',evidence=null){store.run('UPDATE runs SET status=?,notes=?,finished_at=?,evidence=? WHERE id=?',status,notes,now(),evidence,id);}
@@ -78,9 +57,12 @@ export function createRunner(store,{evidenceDir='data/evidence',api=runApi,brows
     const deadline=setTimeout(()=>controller.abort(new Error('Run exceeded 60 second limit.')),60000);
     try{
       const config=automation(job.case.kind,JSON.parse(job.case.automation));
-      const origin=localOrigin(job.env.origin);
-      log('Running '+job.case.kind+' test in '+job.env.name);
-      await (job.case.kind==='api'?api:browser)({origin,config,signal:controller.signal,log,evidenceDir,runId:job.id});
+      const origin=job.case.kind==='race'?null:localOrigin(job.env.origin);
+      const recordMetrics=metrics=>store.run('UPDATE runs SET metrics=? WHERE id=?',JSON.stringify(metrics),job.id);
+      log('Running '+job.case.kind+' test in '+(job.env?.name||'disposable race lab'));
+      const engine={api,browser,concurrent,race}[job.case.kind];
+      if(!engine)throw new Error('Unsupported test engine.');
+      await engine({origin,config,signal:controller.signal,log,evidenceDir,runId:job.id,recordMetrics});
       controller.signal.throwIfAborted();
       finish(job.id,'passed','All assertions passed.');
     }catch(error){
@@ -92,7 +74,7 @@ export function createRunner(store,{evidenceDir='data/evidence',api=runApi,brows
   return {
     enqueue(testCase,env){
       if(queue.length>=20)throw new Error('Queue is full; wait for existing runs.');
-      const id=store.insert('INSERT INTO runs(case_id,environment_id,status,started_at) VALUES(?,?,?,?)',testCase.id,env.id,'queued',now());
+      const id=store.insert('INSERT INTO runs(case_id,environment_id,status,started_at) VALUES(?,?,?,?)',testCase.id,env?.id??null,'queued',now());
       queue.push({id,case:testCase,env});void drain();return id;
     },
     cancel(id){

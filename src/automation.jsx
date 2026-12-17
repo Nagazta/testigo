@@ -10,22 +10,63 @@ const options=[
 export const defaultApi={method:'GET',path:'/health',status:200,contains:'healthy'};
 export const defaultBrowser=[{type:'navigate',path:'/'},{type:'assertText',selector:'h1',value:'Testigo demo'}];
 const makeStep=type=>type==='navigate'?{type,path:'/'}:{type,selector:'',...(['fill','assertText'].includes(type)?{value:''}:{})};
-export function ApiEditor({config,onChange}){
+export function ApiEditor({config,onChange,concurrent=false}){
   const update=(key,value)=>onChange({...config,[key]:value});
+  const assertion=config.jsonAssertion;
+  const kind=assertion?.expected===null?'null':typeof assertion?.expected;
+  const options={string:'',number:0,boolean:true,null:null};
+  const updateAssertion=(key,value)=>update('jsonAssertion',{...assertion,[key]:value});
   return <section className="builder" aria-label="API assertions">
     <div className="builder-heading"><div><h3>Request and assertions</h3><small>Read-only local API check.</small></div></div>
     <div className="builder-body">
       <div className="request-row">
-        <label className="field"><span>Method</span><select value={config.method} onChange={e=>update('method',e.target.value)}><option>GET</option><option>HEAD</option></select></label>
+        <label className="field"><span>Method</span><select aria-label="Method" value={config.method} onChange={e=>onChange({...config,method:e.target.value,...(e.target.value==='HEAD'?{contains:'',jsonAssertion:null}:{})})}><option>GET</option><option>HEAD</option></select></label>
         <label className="field"><span>Relative path</span><input required maxLength={1000} value={config.path} onChange={e=>update('path',e.target.value)} placeholder="/health" className="code"/></label>
       </div>
       <div className="request-row">
         <label className="field"><span>Expected HTTP status</span><input type="number" required min={100} max={599} value={config.status} onChange={e=>update('status',e.target.value)}/></label>
-        <label className="field"><span>Response contains (optional)</span><input maxLength={500} value={config.contains} onChange={e=>update('contains',e.target.value)} placeholder="healthy"/></label>
+        <label className="field"><span>Response contains (optional)</span><input maxLength={500} value={config.contains||''} onChange={e=>update('contains',e.target.value)} disabled={config.method==='HEAD'} placeholder="healthy"/></label>
       </div>
+      <label className="check"><input type="checkbox" disabled={config.method==='HEAD'} checked={!!assertion} onChange={e=>update('jsonAssertion',e.target.checked?{path:'status',expected:'healthy'}:null)}/>Assert exact JSON property value</label>
+      {assertion&&<div className="step-card step-fields">
+        <label className="field"><span>JSON property path</span><input required value={assertion.path} onChange={e=>updateAssertion('path',e.target.value)} placeholder="data.items.0.id" maxLength={140}/></label>
+        <div className="request-row"><label className="field"><span>Value type</span><select value={kind} onChange={e=>updateAssertion('expected',options[e.target.value])}>{Object.keys(options).map(type=><option key={type}>{type}</option>)}</select></label>
+        {kind==='null'?<small>Expected: null</small>:<label className="field"><span>Expected JSON value</span>{kind==='boolean'?<select value={String(assertion.expected)} onChange={e=>updateAssertion('expected',e.target.value==='true')}><option>true</option><option>false</option></select>:<input maxLength={500} type={kind==='number'?'number':'text'} step={kind==='number'?'any':undefined} value={assertion.expected} onChange={e=>updateAssertion('expected',kind==='number'?Number(e.target.value):e.target.value)}/>}</label>}</div>
+      </div>}
+      <label className="field"><span>Maximum response time in milliseconds (optional)</span><input type="number" min={10} max={10000} value={config.maxLatencyMs??''} onChange={e=>update('maxLatencyMs',e.target.value)} placeholder="e.g. 500"/><small>Fail a request if measured elapsed time exceeds the budget.</small></label>
+      {concurrent&&<div className="concurrency-config">
+        <h3>Concurrent workload</h3>
+        <div className="form-grid"><label className="field"><span>Concurrent users</span><input required type="number" min={2} max={10} value={config.users} onChange={e=>update('users',e.target.value)}/></label>
+        <label className="field"><span>Rounds</span><input required type="number" min={1} max={5} value={config.rounds} onChange={e=>update('rounds',e.target.value)}/></label></div>
+        <small>Planned requests: {Number(config.users)*Number(config.rounds)||0} · up to 10 requests per wave, 50 per run, 250 ms between waves. Every request must pass.</small>
+      </div>}
       <small>Requests stay within the selected environment. No credentials or mutation methods.</small>
     </div>
   </section>;
+}
+export function RaceEditor({config,onChange}){
+  return <section className="builder" aria-label="Race lab configuration">
+    <div className="builder-heading"><div><h3>Disposable reservation fixture</h3><small>One available seat, multiple synthetic actors.</small></div></div>
+    <div className="builder-body">
+      <label className="field"><span>Implementation mode</span><select value={config.mode} onChange={e=>onChange({...config,mode:e.target.value})}><option value="atomic">Atomic reservation (should pass)</option><option value="unsafe-demo">Intentionally racy demonstration (should fail)</option></select></label>
+      <label className="field"><span>Concurrent participants</span><input required type="number" min={2} max={10} value={config.participants} onChange={e=>onChange({...config,participants:e.target.value})}/></label>
+      <div className="callout"><b>Invariant: exactly one successful reservation</b><p>Every other actor must receive HTTP 409. Testigo creates a fresh, token-protected loopback fixture for each run and deletes its own data when finished. No application environment is required.</p></div>
+      {config.mode==='unsafe-demo'&&<div className="inline-warning">The intentionally flawed fixture is expected to fail and demonstrate a double-booking defect.</div>}
+    </div>
+  </section>;
+}
+export function RunMetrics({metrics}){
+  if(!metrics)return null;
+  const race=metrics.type==='race';
+  const cards=race?[
+    ['Participants',metrics.participants],['Accepted',metrics.reserved],['Conflicts',metrics.conflicts],['Cleanup',metrics.cleanup]
+  ]:[['Requests',metrics.count+(metrics.planned?' / '+metrics.planned:'')],['Passed',metrics.passed],['Failed',metrics.failed],['p50',metrics.p50Ms==null?'—':metrics.p50Ms+' ms'],['p95',metrics.p95Ms==null?'—':metrics.p95Ms+' ms'],['Max',metrics.maxMs==null?'—':metrics.maxMs+' ms']];
+  return <div className="run-metrics">
+    <h3>{race?'Reservation results':'Request metrics'}</h3>
+    <div className="run-metric-grid">{cards.map(([label,value])=><div className="run-metric" key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
+    {race&&<div className={metrics.invariant?'callout':'inline-warning'}><b>{metrics.invariant?'Reservation invariant satisfied':'Reservation invariant not satisfied'}</b><p>Expected exactly one HTTP 201 and {metrics.participants-1} HTTP 409 responses.</p></div>}
+    <div className="table-wrap"><table><thead><tr><th>{race?'Actor':'Request'}</th><th>HTTP status</th><th>Elapsed</th><th>Outcome</th></tr></thead><tbody>{metrics.requests?.map((r,i)=><tr key={i}><td>{race?r.actor:r.round?'Round '+r.round+' · User '+r.user:'#'+(i+1)}</td><td>{r.status??'—'}</td><td>{r.durationMs==null?'—':r.durationMs+' ms'}</td><td>{race?(r.status===201?'Accepted':r.status===409?'Conflict':'No response'):<><span className={'badge '+(r.passed?'passed':'failed')}>{r.passed?'Passed':'Failed'}</span>{!r.passed&&<small>{r.message}</small>}</>}</td></tr>)}</tbody></table></div>
+  </div>;
 }
 export function BrowserEditor({steps,onChange}){
   const [newType,setNewType]=useState('assertVisible');

@@ -22,15 +22,44 @@ export function target(origin,path){
 }
 export const MAX_BROWSER_STEPS=15;
 export const BROWSER_STEP_TYPES=['navigate','click','fill','assertText','assertVisible'];
+export const TEST_KINDS=['manual','api','browser','concurrent','race'];
+export function boundedInteger(value,name,min,max){
+  requireValue(typeof value==='number'&&Number.isInteger(value)&&value>=min&&value<=max,`${name} must be an integer from ${min} to ${max}.`);
+  return value;
+}
+function apiConfiguration(a){
+  requireValue(a&&typeof a==='object'&&!Array.isArray(a),'API configuration must be an object.');
+  const path=str(a.path,'Path',{max:1000});target('http://127.0.0.1:3000',path);
+  const method=choice(a.method,['GET','HEAD'],'method');
+  const status=boundedInteger(a.status,'Expected HTTP status',100,599);
+  const contains=str(a.contains??'','Expected response text',{max:500,empty:true});
+  let jsonAssertion=null;
+  if(a.jsonAssertion!==undefined&&a.jsonAssertion!==null){
+    const assertion=a.jsonAssertion;
+    requireValue(assertion&&typeof assertion==='object'&&!Array.isArray(assertion),'Invalid JSON assertion.');
+    const path=str(assertion.path,'JSON property path',{max:140});
+    requireValue(/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/.test(path)&&path.split('.').length<=12,'JSON path must use dot-separated keys or array indices.');
+    requireValue(!path.split('.').some(k=>['__proto__','constructor','prototype'].includes(k)),'Invalid JSON property path.');
+    const expected=assertion.expected;
+    requireValue(expected===null||typeof expected==='boolean'||(typeof expected==='number'&&Number.isFinite(expected))||(typeof expected==='string'&&expected.length<=500),'JSON expected value must be a string, number, boolean or null.');
+    jsonAssertion={path,expected};
+  }
+  requireValue(method!=='HEAD'||(!contains&&!jsonAssertion),'HEAD requests cannot assert a response body.');
+  const maxLatencyMs=a.maxLatencyMs===undefined||a.maxLatencyMs===null?null:boundedInteger(a.maxLatencyMs,'Maximum latency (ms)',10,10000);
+  return {path,method,status,contains,...(jsonAssertion?{jsonAssertion}:{}),...(maxLatencyMs?{maxLatencyMs}:{})};
+}
 export function automation(kind,a){
+  requireValue(TEST_KINDS.includes(kind),'Invalid test kind.');
   if(kind==='manual')return null;
   requireValue(a&&typeof a==='object','Automation configuration is required.');
-  if(kind==='api'){
-    requireValue(!Array.isArray(a),'API configuration must be an object.');
-    const path=str(a.path,'Path',{max:1000});target('http://127.0.0.1:3000',path);
-    const method=choice(a.method,['GET','HEAD'],'method');
-    const status=Number(a.status);requireValue(Number.isInteger(status)&&status>=100&&status<=599,'Invalid expected HTTP status.');
-    return {path,method,status,contains:str(a.contains??'','Expected response text',{max:500,empty:true})};
+  if(kind==='api'||kind==='concurrent'){
+    const config=apiConfiguration(a);
+    if(kind==='api')return config;
+    return {...config,users:boundedInteger(a.users,'Concurrent users',2,10),rounds:boundedInteger(a.rounds,'Rounds',1,5)};
+  }
+  if(kind==='race'){
+    requireValue(!Array.isArray(a),'Race configuration must be an object.');
+    return {mode:choice(a.mode,['atomic','unsafe-demo'],'fixture mode'),participants:boundedInteger(a.participants,'Participants',2,10)};
   }
   requireValue(Array.isArray(a)&&a.length>0&&a.length<=MAX_BROWSER_STEPS,'Browser tests must have 1–15 steps.');
   requireValue(a[0]?.type==='navigate','The first browser step must navigate.');

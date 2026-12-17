@@ -14,6 +14,17 @@ export function openStore(path = 'data/testigo.sqlite') {
     CREATE TABLE IF NOT EXISTS bugs(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), run_id INTEGER REFERENCES runs(id), title TEXT NOT NULL, severity TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', expected TEXT NOT NULL, actual TEXT NOT NULL, steps TEXT NOT NULL, created_at TEXT NOT NULL);
     UPDATE runs SET status='cancelled',finished_at=datetime('now'),notes='Interrupted by server restart' WHERE status IN ('queued','running');
   `);
+  // Additive, transactional migration for existing v0.1/v0.2 databases.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const columns=table=>new Set(db.prepare('PRAGMA table_info('+table+')').all().map(c=>c.name));
+    const caseColumns=columns('cases'),runColumns=columns('runs');
+    if(!caseColumns.has('root_id'))db.exec('ALTER TABLE cases ADD COLUMN root_id INTEGER REFERENCES cases(id)');
+    if(!caseColumns.has('revision'))db.exec('ALTER TABLE cases ADD COLUMN revision INTEGER NOT NULL DEFAULT 1');
+    if(!caseColumns.has('superseded_by'))db.exec('ALTER TABLE cases ADD COLUMN superseded_by INTEGER REFERENCES cases(id)');
+    if(!runColumns.has('metrics'))db.exec('ALTER TABLE runs ADD COLUMN metrics TEXT');
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS case_revision ON cases(root_id,revision) WHERE root_id IS NOT NULL; COMMIT');
+  }catch(error){db.exec('ROLLBACK');db.close();throw error;}
   const q = sql => db.prepare(sql);
   const all = (sql,...params) => q(sql).all(...params);
   const get = (sql,...params) => q(sql).get(...params);
@@ -26,5 +37,10 @@ export function openStore(path = 'data/testigo.sqlite') {
     insert('INSERT INTO cases(project_id,title,suite,priority,kind,steps,expected,automation) VALUES(?,?,?,?,?,?,?,?)',id,'Open demo page','Smoke','high','browser','Navigate to /; verify heading','Heading says Testigo demo',JSON.stringify([{type:'navigate',path:'/'},{type:'assertText',selector:'h1',value:'Testigo demo'}]));
     insert('INSERT INTO cases(project_id,title,suite,priority,kind,steps,expected) VALUES(?,?,?,?,?,?,?)',id,'Verify keyboard focus','Accessibility','medium','manual','Open the demo page. Press Tab. Check the button focus.','Keyboard focus is visible.');
   }
-  return {db,all,get,insert,run};
+  function transaction(fn){
+    db.exec('BEGIN IMMEDIATE');
+    try{const result=fn();db.exec('COMMIT');return result;}
+    catch(error){db.exec('ROLLBACK');throw error;}
+  }
+  return {db,all,get,insert,run,transaction};
 }
