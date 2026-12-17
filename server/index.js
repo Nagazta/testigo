@@ -1,0 +1,116 @@
+import {createServer} from 'node:http';
+import {readFile,stat} from 'node:fs/promises';
+import {resolve,extname,join,sep} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {openStore,statuses} from './store.js';
+import {createRunner} from './runner.js';
+import {HttpError,requireValue,str,choice,id,localOrigin,automation} from './validation.js';
+const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.zip':'application/zip'};
+const now=()=>new Date().toISOString();
+async function body(req){
+  requireValue(req.headers['content-type']?.split(';')[0]==='application/json','Send application/json.',415);
+  const chunks=[];let size=0;
+  for await(const chunk of req){size+=chunk.length;requireValue(size<=64000,'Request body too large.',413);chunks.push(chunk);}
+  try{const data=JSON.parse(Buffer.concat(chunks).toString());requireValue(data&&typeof data==='object'&&!Array.isArray(data),'Expected an object.');return data;}catch{throw new HttpError(400,'Invalid JSON object.');}
+}
+function json(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));}
+export function createApp({store=openStore(),runnerOptions={},dist='dist',port=4317}={}){
+  const runner=createRunner(store,runnerOptions);
+  const exists=(table,raw)=>{const row=store.get(`SELECT * FROM ${table} WHERE id=?`,id(raw));requireValue(row,'Record not found.',404);return row;};
+  const asCase=(b)=>{const kind=choice(b.kind,['manual','api','browser'],'test kind');return [str(b.title,'Title',{max:160}),str(b.suite||'General','Suite',{max:100}),choice(b.priority,['low','medium','high','critical'],'priority'),kind,str(b.steps,'Steps'),str(b.expected,'Expected result'),JSON.stringify(automation(kind,b.automation))];};
+  const server=createServer(async(req,res)=>{
+    res.setHeader('x-content-type-options','nosniff');
+    res.setHeader('referrer-policy','no-referrer');
+    res.setHeader('x-frame-options','DENY');
+    try{
+      const actualPort=server.address()?.port||port;
+      const validHosts=[`127.0.0.1:${actualPort}`,`localhost:${actualPort}`,'127.0.0.1:5173','localhost:5173'];
+      requireValue(validHosts.includes(req.headers.host),'Invalid host.',403);
+      if(req.headers.origin)requireValue(validHosts.some(h=>'http://'+h===req.headers.origin),'Cross-origin request denied.',403);
+      const url=new URL(req.url,'http://localhost');
+      const p=url.pathname,m=req.method;
+      if(!p.startsWith('/api/')){
+        requireValue(m==='GET'||m==='HEAD','Method not allowed.',405);
+        const root=resolve(dist);let file=resolve(root,'.'+decodeURIComponent(p==='/'?'/index.html':p));
+        requireValue(file.startsWith(root+sep),'Invalid path.',403);
+        try{if(!(await stat(file)).isFile())throw new Error();}catch{file=join(root,'index.html');}
+        try{const content=await readFile(file);res.writeHead(200,{'content-type':mime[extname(file)]||'application/octet-stream','cache-control':'no-cache'});res.end(m==='HEAD'?undefined:content);}catch{throw new HttpError(404,'Build the UI first: npm run build.');}
+        return;
+      }
+      if(m==='GET'&&p==='/api/projects')return json(res,200,store.all('SELECT * FROM projects ORDER BY id'));
+      if(m==='POST'&&p==='/api/projects'){
+        const b=await body(req),name=str(b.name,'Name',{max:100}),description=str(b.description??'','Description',{empty:true});
+        requireValue(!store.get('SELECT id FROM projects WHERE name=?',name),'Project name already exists.',409);
+        return json(res,201,{id:store.insert('INSERT INTO projects(name,description) VALUES(?,?)',name,description)});
+      }
+      let match;
+      if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)$/))){
+        const project=exists('projects',match[1]);
+        return json(res,200,{project,environments:store.all('SELECT * FROM environments WHERE project_id=? ORDER BY id',project.id),cases:store.all('SELECT * FROM cases WHERE project_id=? ORDER BY id DESC',project.id).map(c=>({...c,automation:c.automation?JSON.parse(c.automation):null})),runs:store.all('SELECT runs.*,cases.title,cases.kind,environments.name AS environment FROM runs JOIN cases ON cases.id=runs.case_id LEFT JOIN environments ON environments.id=runs.environment_id WHERE cases.project_id=? ORDER BY runs.id DESC LIMIT 200',project.id).map(r=>({...r,logs:JSON.parse(r.logs)})),bugs:store.all('SELECT * FROM bugs WHERE project_id=? ORDER BY id DESC',project.id)});
+      }
+      if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/environments$/))){
+        const project=exists('projects',match[1]),b=await body(req),name=str(b.name,'Name',{max:100}),origin=localOrigin(b.origin);
+        requireValue(b.authorized===true,'Confirm you are authorized to test this local application.');
+        requireValue(!store.get('SELECT id FROM environments WHERE project_id=? AND name=?',project.id,name),'Environment name already exists.',409);
+        return json(res,201,{id:store.insert('INSERT INTO environments(project_id,name,origin,authorized) VALUES(?,?,?,1)',project.id,name,origin)});
+      }
+      if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/cases$/))){
+        const project=exists('projects',match[1]),b=await body(req);
+        return json(res,201,{id:store.insert('INSERT INTO cases(project_id,title,suite,priority,kind,steps,expected,automation) VALUES(?,?,?,?,?,?,?,?)',project.id,...asCase(b))});
+      }
+      if(m==='PUT'&&(match=p.match(/^\/api\/cases\/(\d+)$/))){
+        const c=exists('cases',match[1]),b=await body(req);
+        // Preserve existing evidence by preventing edits after a case has execution history.
+        requireValue(!store.get('SELECT id FROM runs WHERE case_id=?',c.id),'Executed cases are immutable; create a new version as a separate case.',409);
+        store.run('UPDATE cases SET title=?,suite=?,priority=?,kind=?,steps=?,expected=?,automation=? WHERE id=?',...asCase(b),c.id);
+        return json(res,200,{id:c.id});
+      }
+      if(m==='POST'&&(match=p.match(/^\/api\/cases\/(\d+)\/runs$/))){
+        const c=exists('cases',match[1]),b=await body(req);
+        if(c.kind==='manual'){
+          const result=choice(b.status,statuses,'status'),notes=str(b.notes??'','Notes',{empty:result!=='failed'});
+          const runId=store.insert('INSERT INTO runs(case_id,status,started_at,finished_at,notes) VALUES(?,?,?,?,?)',c.id,result,now(),now(),notes);
+          return json(res,201,{id:runId});
+        }
+        const env=exists('environments',b.environment_id);
+        requireValue(env.project_id===c.project_id&&env.authorized===1,'Environment is not authorized for this project.',403);
+        requireValue(b.authorized===true,'Confirm the target for this run.');
+        localOrigin(env.origin);
+        requireValue(store.get("SELECT count(*) AS n FROM runs WHERE status IN ('queued','running')").n<20,'Execution queue is full.',409);
+        return json(res,202,{id:runner.enqueue(c,env)});
+      }
+      if(m==='POST'&&(match=p.match(/^\/api\/runs\/(\d+)\/cancel$/))){
+        await body(req);requireValue(runner.cancel(id(match[1])),'Run is not active.',409);return json(res,200,{ok:true});
+      }
+      if(m==='GET'&&(match=p.match(/^\/api\/runs\/(\d+)\/evidence\/(screenshot|trace)$/))){
+        const run=exists('runs',match[1]);const ext=match[2]==='screenshot'?'png':'zip';
+        const file=join(runnerOptions.evidenceDir||'data/evidence',run.id+'.'+ext);
+        try{const data=await readFile(file);res.writeHead(200,{'content-type':mime['.'+ext],'content-disposition':`attachment; filename="run-${run.id}.${ext}"`});res.end(data);}catch{throw new HttpError(404,'Evidence not available for this run.');}return;
+      }
+      if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/bugs$/))){
+        const project=exists('projects',match[1]),b=await body(req);
+        let runId=null;
+        if(b.run_id){const r=exists('runs',b.run_id),c=exists('cases',r.case_id);requireValue(c.project_id===project.id,'Run belongs to another project.',403);runId=r.id;}
+        const bugId=store.insert('INSERT INTO bugs(project_id,run_id,title,severity,expected,actual,steps,created_at) VALUES(?,?,?,?,?,?,?,?)',project.id,runId,str(b.title,'Title',{max:160}),choice(b.severity,['low','medium','high','critical'],'severity'),str(b.expected,'Expected result'),str(b.actual,'Actual result'),str(b.steps,'Steps'),now());
+        return json(res,201,{id:bugId});
+      }
+      if(m==='PATCH'&&(match=p.match(/^\/api\/bugs\/(\d+)$/))){
+        const bug=exists('bugs',match[1]),b=await body(req);store.run('UPDATE bugs SET status=? WHERE id=?',choice(b.status,['open','in_progress','resolved','closed'],'status'),bug.id);return json(res,200,{id:bug.id});
+      }
+      throw new HttpError(404,'Endpoint not found.');
+    }catch(error){if(!res.headersSent){if(!error.status)console.error(error);json(res,error.status||500,{error:error.status?error.message:'Unexpected local server error.'});}else res.end();}
+  });
+  return server;
+}
+export function createDemo(){
+  return createServer((req,res)=>{
+    if(req.url==='/health'){res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify({status:'healthy'}));}
+    if(req.url==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end('<!doctype html><html lang="en"><title>Testigo demo</title><h1>Testigo demo</h1><button onclick="this.textContent=\'Clicked\'">Try me</button></html>');}
+    res.writeHead(404);res.end('Not found');
+  });
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+  const server=createApp(); const demo=createDemo();
+  server.listen(4317,'127.0.0.1',()=>console.log('Testigo API: http://127.0.0.1:4317'));
+  demo.listen(4318,'127.0.0.1',()=>console.log('Demo target: http://127.0.0.1:4318'));
+}

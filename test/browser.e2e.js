@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {chromium} from 'playwright';
+import {createApp,createDemo} from '../server/index.js';
+import {openStore} from '../server/store.js';
+import {runBrowser} from '../server/runner.js';
+async function listen(server){server.listen(0,'127.0.0.1');await once(server,'listening');return 'http://127.0.0.1:'+server.address().port;}
+test('real Chromium browser runner with local fixture',async t=>{
+  const demo=createDemo(),origin=await listen(demo),evidenceDir=await mkdtemp(join(tmpdir(),'testigo-browser-'));
+  t.after(async()=>{demo.close();await rm(evidenceDir,{recursive:true,force:true});});
+  const logs=[];
+  await runBrowser({origin,config:[{type:'navigate',path:'/'},{type:'assertText',selector:'h1',value:'Testigo demo'},{type:'click',selector:'button'},{type:'assertText',selector:'button',value:'Clicked'}],signal:new AbortController().signal,log:m=>logs.push(m),evidenceDir,runId:1});
+  assert.match(logs.at(-1),/passed/);
+});
+test('UI creates a project and records a manual failure',async t=>{
+  const store=openStore(':memory:'),app=createApp({store}),base=await listen(app);
+  t.after(()=>{app.close();store.db.close();});
+  const browser=await chromium.launch();t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.goto(base);
+  await page.getByRole('button',{name:'+ New project'}).click();
+  await page.getByLabel('Project name').fill('UI acceptance');
+  await page.getByRole('button',{name:'Create project'}).click();
+  await page.getByRole('button',{name:'+ New test case'}).click();
+  await page.getByLabel('Title').fill('Check required field');
+  await page.getByLabel('Steps to reproduce').fill('Submit empty form.');
+  await page.getByLabel('Expected result').fill('Validation shown.');
+  await page.getByRole('button',{name:'Create test case'}).click();
+  await page.getByRole('button',{name:'Test cases',exact:true}).click();
+  await page.getByRole('button',{name:'Record',exact:true}).click();
+  await page.getByLabel('Outcome').selectOption('failed');
+  await page.getByLabel('Actual result / notes').fill('No validation appeared.');
+  await page.getByRole('button',{name:'Save result'}).click();
+  await page.getByText('No validation appeared.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Create bug from failure'}).click();
+  await page.getByRole('button',{name:'Create bug',exact:true}).click();
+  await page.getByRole('button',{name:'Bug reports'}).click();
+  await page.getByRole('button',{name:'Failure: Check required field'}).waitFor();
+  assert.equal(store.get("SELECT count(*) n FROM bugs WHERE title='Failure: Check required field'").n,1);
+});

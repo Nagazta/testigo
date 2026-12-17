@@ -1,0 +1,25 @@
+{
+  "name": "testigo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "node server/dev.js",
+    "start": "node server/index.js",
+    "build": "vite build",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node --test test/browser.e2e.js",
+    "setup:browsers": "playwright install chromium"
+  },
+  "dependencies": {
+    "playwright": "1.66.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "vite": "7.3.8"
+  }
+}
