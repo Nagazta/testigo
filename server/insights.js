@@ -16,7 +16,7 @@ export function analyzeHistory(rows){
     const change=!previous?'no baseline':latest.status===previous.status?'unchanged':latest.status==='failed'?'regression':'recovery';
     const getP95=r=>{try{const m=typeof r?.metrics==='string'?JSON.parse(r.metrics):r?.metrics;return Number.isFinite(m?.p95Ms)?m.p95Ms:null;}catch{return null;}};
     const latestP95=getP95(latest),previousP95=getP95(previous);
-    return {caseId:latest.case_id,title:latest.title,revision:latest.revision,kind:latest.kind,environment:latest.environment||(latest.kind==='race'?'Disposable race lab':'Manual'),environmentId:latest.environment_id??null,
+    return {caseId:latest.case_id,title:latest.title,revision:latest.revision,kind:latest.kind,environment:latest.environment||(latest.kind==='race'?'Disposable race lab':latest.kind==='workflow'?'Disposable workflow lab':'Manual'),environmentId:latest.environment_id??null,
       sample:history.length,passes,failures:history.length-passes,flips,
       flakyCandidate:latest.kind!=='manual'&&history.length>=4&&passes>0&&passes<history.length&&flips>=2,
       change,latest:{id:latest.id,status:latest.status,p95Ms:latestP95},previous:previous?{id:previous.id,status:previous.status,p95Ms:previousP95}:null,

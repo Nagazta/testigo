@@ -1,10 +1,11 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {localOrigin,target,automation} from './validation.js';
+import {localOrigin,target,automation,INTERNAL_KINDS} from './validation.js';
 import {restrictedContext} from './browser-safety.js';
 import {runApi,runConcurrent} from './api-check.js';
 import {runRace} from './race-lab.js';
-export {runApi,runConcurrent,runRace};
+import {runWorkflow} from './workflow-lab.js';
+export {runApi,runConcurrent,runRace,runWorkflow};
 export async function runBrowser({origin,config,signal,log,evidenceDir,runId}){
   const { chromium }=await import('playwright');
   let browser,context,page;
@@ -45,7 +46,7 @@ export async function runBrowser({origin,config,signal,log,evidenceDir,runId}){
     await browser?.close().catch(()=>{});
   }
 }
-export function createRunner(store,{evidenceDir='data/evidence',api=runApi,browser=runBrowser,concurrent=runConcurrent,race=runRace}={}){
+export function createRunner(store,{evidenceDir='data/evidence',api=runApi,browser=runBrowser,concurrent=runConcurrent,race=runRace,workflow=runWorkflow}={}){
   let active=null;const queue=[];
   const now=()=>new Date().toISOString();
   function finish(id,status,notes='',evidence=null){store.run('UPDATE runs SET status=?,notes=?,finished_at=?,evidence=? WHERE id=?',status,notes,now(),evidence,id);}
@@ -57,10 +58,10 @@ export function createRunner(store,{evidenceDir='data/evidence',api=runApi,brows
     const deadline=setTimeout(()=>controller.abort(new Error('Run exceeded 60 second limit.')),60000);
     try{
       const config=automation(job.case.kind,JSON.parse(job.case.automation));
-      const origin=job.case.kind==='race'?null:localOrigin(job.env.origin);
+      const origin=INTERNAL_KINDS.includes(job.case.kind)?null:localOrigin(job.env.origin);
       const recordMetrics=metrics=>store.run('UPDATE runs SET metrics=? WHERE id=?',JSON.stringify(metrics),job.id);
-      log('Running '+job.case.kind+' test in '+(job.env?.name||'disposable race lab'));
-      const engine={api,browser,concurrent,race}[job.case.kind];
+      log('Running '+job.case.kind+' test in '+(job.env?.name||'disposable internal fixture'));
+      const engine={api,browser,concurrent,race,workflow}[job.case.kind];
       if(!engine)throw new Error('Unsupported test engine.');
       await engine({origin,config,signal:controller.signal,log,evidenceDir,runId:job.id,recordMetrics});
       controller.signal.throwIfAborted();

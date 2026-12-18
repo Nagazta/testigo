@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile,utimes} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from 'playwright';
@@ -350,4 +350,67 @@ test('professional workspace: theme, actual logo, quality priorities, tables and
   await page.getByText('Skip to content',{exact:true}).focus();
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(()=>document.activeElement.id),'main-content');
+});
+
+test('v0.9 interface: header references, disposable workflow and verified evidence retention',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'testigo-evidence-ui-'));
+  const store=openStore(':memory:'),app=createApp({store,runnerOptions:{evidenceDir:dir}}),base=await listen(app);
+  t.after(async()=>{app.close();store.db.close();await rm(dir,{recursive:true,force:true});});
+  const old=new Date(Date.now()-45*86400000);
+  const run=store.insert('INSERT INTO runs(case_id,status,started_at,finished_at,notes,evidence) VALUES(?,?,?,?,?,?)',2,'failed',old.toISOString(),old.toISOString(),'Synthetic prior failure','capture');
+  await writeFile(join(dir,run+'.png'),'synthetic fixture screenshot');await utimes(join(dir,run+'.png'),old,old);
+  await writeFile(join(dir,run+'.zip'),'synthetic fixture trace');await utimes(join(dir,run+'.zip'),old,old);
+  const browser=await chromium.launch();t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1280,height:850}});page.setDefaultTimeout(15000);
+  await page.goto(base);await page.locator('.crumb b').filter({hasText:'Sample workspace'}).waitFor();
+
+  await page.getByRole('button',{name:'+ New test case'}).click();
+  await page.getByLabel('Test type').selectOption('api');
+  await page.getByLabel('Title',{exact:true}).fill('Local authenticated check');
+  await page.getByRole('button',{name:'+ Add header reference'}).click();
+  await page.getByLabel('Header 1 name').fill('X-API-Key');
+  await page.getByLabel('Header 1 reference').fill('SYNTHETIC_UI_KEY');
+  await page.getByLabel('Steps to reproduce').fill('Make a local authorized GET request');
+  await page.getByLabel('Expected result',{exact:true}).fill('HTTP 200');
+  await page.getByRole('button',{name:'Create test case'}).click();
+  await page.getByText('Local authenticated check',{exact:true}).waitFor();
+  const stored=store.get("SELECT automation FROM cases WHERE title='Local authenticated check'");
+  assert.deepEqual(JSON.parse(stored.automation).headers,[{name:'x-api-key',ref:'SYNTHETIC_UI_KEY'}]);
+
+  await page.getByRole('button',{name:'+ New test case'}).click();
+  await page.getByLabel('Test type').selectOption('workflow');
+  await page.getByLabel('Title',{exact:true}).fill('Disposable lifecycle');
+  await page.getByLabel('Synthetic record count').fill('2');
+  await page.getByLabel('Steps to reproduce').fill('Run the record lifecycle fixture');
+  await page.getByLabel('Expected result',{exact:true}).fill('Duplicates rejected and records removed');
+  await page.getByRole('button',{name:'Create test case'}).click();
+  const row=page.getByRole('row').filter({hasText:'Disposable lifecycle'});
+  await row.getByRole('button',{name:'Run',exact:true}).click();
+  await page.getByLabel('Confirm this disposable workflow fixture run.').check();
+  await page.getByRole('button',{name:'Start run'}).click();
+  await page.getByText('Verified cleanup',{exact:true}).waitFor();
+  const executed=store.get("SELECT runs.* FROM runs JOIN cases ON cases.id=runs.case_id WHERE cases.title='Disposable lifecycle'");
+  assert.equal(executed.status,'passed');
+  assert.equal(JSON.parse(executed.metrics).remaining,0);
+
+  await page.getByRole('button',{name:'Evidence',exact:true}).click();
+  await page.getByRole('heading',{name:'Evidence files',exact:true}).waitFor();
+  const table=page.getByRole('region',{name:'Captured evidence'});
+  await table.getByRole('link',{name:'Download screenshot for RUN-'+String(run).padStart(4,'0')}).waitFor();
+  await page.getByRole('button',{name:'Preview cleanup'}).click();
+  const preview=page.getByRole('group',{name:'Retention preview'});
+  await preview.getByText(/2 eligible file/).waitFor();
+  assert.equal(await table.locator('tbody tr').count(),2);
+  await preview.getByRole('button',{name:'Cancel preview'}).click();
+  await table.getByRole('button',{name:'Remove screenshot for RUN-'+String(run).padStart(4,'0')}).click();
+  await page.getByRole('button',{name:'Permanently remove file',exact:true}).click();
+  await page.getByText(/Screenshot removed from RUN-/).waitFor();
+  assert.equal(await table.locator('tbody tr').count(),1);
+  await page.getByRole('button',{name:'Preview cleanup'}).click();
+  await preview.getByText(/1 eligible file/).waitFor();
+  await preview.getByRole('button',{name:'Permanently remove 1 file(s)',exact:true}).click();
+  await page.getByText(/1 file\(s\) removed;/).waitFor();
+  await page.getByRole('heading',{name:'Removal history',exact:true}).waitFor();
+  assert.equal(await page.getByRole('region',{name:'Evidence removal history'}).locator('tbody tr').count(),2);
+  assert.equal(store.get('SELECT status FROM runs WHERE id=?',run).status,'failed');
 });

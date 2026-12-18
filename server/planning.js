@@ -37,7 +37,7 @@ export function createPlan(store,projectId,input,actualPort){
     envId=id(input.environment_id);const env=store.get('SELECT * FROM environments WHERE id=? AND project_id=? AND authorized=1',envId,projectId);
     requireValue(env,'Select an authorized environment from this project.',403);
     requireValue(Number(new URL(localOrigin(env.origin)).port)!==actualPort,'The Testigo control server is not an allowed target.',403);
-  }else requireValue(input.environment_id==null,'Manual and race-only plans do not need an environment.');
+  }else requireValue(input.environment_id==null,'Manual and internal-fixture-only plans do not need an environment.');
   return store.transaction(()=>{
     const planId=store.insert("INSERT INTO test_plans(project_id,title,description,environment_id,created_at,manifest_key) VALUES(?,?,?,?,?,lower(hex(randomblob(16))))",projectId,title,description,envId,now());
     for(const c of cases)store.insert('INSERT INTO plan_cases(plan_id,case_id) VALUES(?,?)',planId,c.id);

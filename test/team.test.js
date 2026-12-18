@@ -76,12 +76,19 @@ test('scoped project roles, assignments, revisions and audit attribution',async 
   const {value:{id:privateBug}}=await owner.call('/projects/'+privateProject+'/bugs','POST',{title:'Private bug',steps:'Open',expected:'Good',actual:'Bad',severity:'high'},201);
   const lead=await createMember('lead',project,'lead'),tester=await createMember('tester',project,'tester'),viewer=await createMember('viewer',project,'viewer');
   assert.deepEqual((await tester.member.call('/projects')).value.map(p=>p.id),[project]);
-  for(const path of ['/projects/'+privateProject,'/projects/'+privateProject+'/planning','/projects/'+privateProject+'/report.html','/projects/'+privateProject+'/cases.csv','/runs/'+privateRun+'/evidence/trace','/projects/'+privateProject+'/runs/'+privateRun])
+  for(const path of ['/projects/'+privateProject,'/projects/'+privateProject+'/evidence','/runs/'+privateRun+'/evidence','/projects/'+privateProject+'/planning','/projects/'+privateProject+'/report.html','/projects/'+privateProject+'/cases.csv','/runs/'+privateRun+'/evidence/trace','/projects/'+privateProject+'/runs/'+privateRun])
     await tester.member.call(path,'GET',undefined,404);
   await tester.member.call('/cases/'+privateCase+'/runs','POST',{status:'passed'},404);
   await tester.member.call('/bugs/'+privateBug,'PATCH',{status:'closed'},404);
   await tester.member.call('/runs/'+privateRun+'/cancel','POST',{},404);
   await tester.member.call('/team/users','GET',undefined,403);
+  await tester.member.call('/projects/'+project+'/evidence','GET');
+  await viewer.member.call('/projects/'+project+'/evidence','GET');
+  for(const participant of [lead,tester,viewer]){
+    await participant.member.call('/projects/'+project+'/evidence/prune','POST',{days:30},403);
+  }
+  await tester.member.call('/runs/'+privateRun+'/evidence/trace','DELETE',{confirm:true},404);
+  await owner.call('/projects/'+project+'/evidence/prune','POST',{days:30});
   await tester.member.call('/projects','POST',{name:'Forbidden'},403);
   await lead.member.call('/projects/'+project+'/members/'+viewer.id,'PUT',{role:'lead'},403);
   const {value:{id:caseId}}=await lead.member.call('/projects/'+project+'/cases','POST',manual,201);

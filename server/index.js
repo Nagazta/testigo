@@ -3,12 +3,14 @@ import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,join,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {once} from 'node:events';
+import {pipeline} from 'node:stream/promises';
+import {projectEvidence,evidenceForRun,openEvidence,deleteRunEvidence,pruneEvidence} from './evidence.js';
 import {createMockFixture,createMockLab} from './mock-lab.js';
 import {ciReports,importCIReport} from './ci-evidence.js';
 import {openStore,statuses} from './store.js';
 import {createRunner} from './runner.js';
 import {createRecorder} from './recorder.js';
-import {HttpError,requireValue,str,choice,id,localOrigin,automation,TEST_KINDS} from './validation.js';
+import {HttpError,requireValue,str,choice,id,localOrigin,automation,TEST_KINDS,INTERNAL_KINDS} from './validation.js';
 import {parseManualCases,exportCases} from './csv.js';
 import {projectInsights} from './insights.js';
 import {generateData,generateDrafts} from './test-data.js';
@@ -152,7 +154,7 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         const entries=automated.map(c=>{
           const testCase=exists('cases',c.id);automation(c.kind,c.automation);
           let env=null;
-          if(c.kind!=='race'){
+          if(!INTERNAL_KINDS.includes(c.kind)){
             env=exists('environments',detail.plan.environment_id);
             requireValue(env.project_id===project.id&&env.authorized===1,'Plan environment is not authorized.',403);
             requireValue(Number(new URL(localOrigin(env.origin)).port)!==actualPort,'The Testigo control server is not an allowed target.',403);
@@ -274,8 +276,8 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         }
         requireValue(b.authorized===true,'Confirm the target for this run.');
         let env=null;
-        if(c.kind==='race'){
-          requireValue(b.environment_id===undefined||b.environment_id===null,'Race lab runs only against its disposable internal fixture.');
+        if(INTERNAL_KINDS.includes(c.kind)){
+          requireValue(b.environment_id===undefined||b.environment_id===null,'Internal lab runs only against its disposable fixture.');
         }else{
           env=exists('environments',b.environment_id);
           requireValue(env.project_id===c.project_id&&env.authorized===1,'Environment is not authorized for this project.',403);
@@ -289,10 +291,27 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
       if(m==='POST'&&(match=p.match(/^\/api\/runs\/(\d+)\/cancel$/))){
         await body(req);requireValue(runner.cancel(id(match[1])),'Run is not active.',409);return respond(200,{ok:true});
       }
-      if(m==='GET'&&(match=p.match(/^\/api\/runs\/(\d+)\/evidence\/(screenshot|trace)$/))){
-        const run=exists('runs',match[1]);const ext=match[2]==='screenshot'?'png':'zip';
-        const file=join(runnerOptions.evidenceDir||'data/evidence',run.id+'.'+ext);
-        try{const data=await readFile(file);res.writeHead(200,{'content-type':mime['.'+ext],'content-disposition':`attachment; filename="run-${run.id}.${ext}"`,'cache-control':'no-store'});res.end(data);}catch{throw new HttpError(404,'Evidence not available for this run.');}return;
+      const evidenceDir=runnerOptions.evidenceDir||'data/evidence';
+      if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/evidence$/))){
+        const project=exists('projects',match[1]);return respond(200,projectEvidence(store,evidenceDir,project.id));
+      }
+      if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/evidence\/prune$/))){
+        const project=exists('projects',match[1]);return respond(200,pruneEvidence(store,evidenceDir,project.id,await body(req),actor?.id??null));
+      }
+      if(m==='GET'&&(match=p.match(/^\/api\/runs\/(\d+)\/evidence$/))){
+        const run=exists('runs',match[1]);return respond(200,{items:evidenceForRun(evidenceDir,run)});
+      }
+      if((match=p.match(/^\/api\/runs\/(\d+)\/evidence\/(screenshot|trace)$/))){
+        const run=exists('runs',match[1]),kind=match[2];
+        if(m==='DELETE'){
+          const b=await body(req);requireValue(b.confirm===true,'Confirm permanent removal of this evidence file.');
+          return respond(200,{removed:deleteRunEvidence(store,evidenceDir,run,kind,actor?.id??null)});
+        }
+        if(m==='GET'){
+          const {stream,bytes,ext}=openEvidence(evidenceDir,run,kind);
+          res.writeHead(200,{'content-type':mime['.'+ext],'content-length':bytes,'content-disposition':`attachment; filename="run-${run.id}.${ext}"`,'cache-control':'no-store'});
+          await pipeline(stream,res).catch(()=>{});return;
+        }
       }
       if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/bugs$/))){
         const project=exists('projects',match[1]),b=await body(req);

@@ -44,6 +44,8 @@ export function openStore(path = 'data/testigo.sqlite') {
       CREATE TABLE IF NOT EXISTS assignments(case_id INTEGER PRIMARY KEY REFERENCES cases(id),user_id INTEGER NOT NULL REFERENCES users(id),assigned_by INTEGER NOT NULL REFERENCES users(id),assigned_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS audit_events(id INTEGER PRIMARY KEY,project_id INTEGER REFERENCES projects(id),actor_id INTEGER NOT NULL REFERENCES users(id),action TEXT NOT NULL,resource TEXT NOT NULL,created_at TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS audit_project ON audit_events(project_id,id);
+      CREATE TABLE IF NOT EXISTS evidence_deletions(id INTEGER PRIMARY KEY,run_id INTEGER NOT NULL REFERENCES runs(id),kind TEXT NOT NULL CHECK(kind IN ('screenshot','trace')),bytes INTEGER NOT NULL,deleted_at TEXT NOT NULL,actor_id INTEGER REFERENCES users(id));
+      CREATE INDEX IF NOT EXISTS evidence_deletions_run ON evidence_deletions(run_id,id);
     `);
     if(!runColumns.has('actor_id'))db.exec('ALTER TABLE runs ADD COLUMN actor_id INTEGER REFERENCES users(id)');
     if(!columns('projects').has('mock_lab'))db.exec('ALTER TABLE projects ADD COLUMN mock_lab INTEGER NOT NULL DEFAULT 0');

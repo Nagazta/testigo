@@ -22,7 +22,28 @@ export function target(origin,path){
 }
 export const MAX_BROWSER_STEPS=15;
 export const BROWSER_STEP_TYPES=['navigate','click','fill','assertText','assertVisible'];
-export const TEST_KINDS=['manual','api','browser','concurrent','race'];
+export const TEST_KINDS=['manual','api','browser','concurrent','race','workflow'];
+export const INTERNAL_KINDS=['race','workflow'];
+// Only application headers can be customized. Transport, proxy, cookie and
+// browser security metadata are deliberately unavailable.
+const allowedName=/^(?:accept|accept-language|authorization|x-[a-z0-9][a-z0-9-]{0,63})$/;
+const blocked=/^x-(?:forwarded(?:-|$)|real-ip$|http-method(?:-|$)|method-override$|original(?:-|$)|rewrite(?:-|$)|host$|proxy(?:-|$)|testigo(?:-|$))/;
+const aliasPattern=/^[A-Z][A-Z0-9_]{0,39}$/;
+export function headerReferences(value){
+  if(value==null)return [];
+  requireValue(Array.isArray(value)&&value.length<=8,'Use at most eight request header references.');
+  const names=new Set();
+  return value.map(item=>{
+    requireValue(item&&typeof item==='object'&&!Array.isArray(item)&&Object.keys(item).every(k=>['name','ref'].includes(k)),'Headers accept names and references only, never literal credentials.');
+    const name=typeof item.name==='string'?item.name.trim().toLowerCase():'';
+    requireValue(allowedName.test(name)&&!blocked.test(name),'Unsupported request header. Use Authorization, Accept, Accept-Language or an application X- header.');
+    requireValue(!names.has(name),'Duplicate header name.');names.add(name);
+    requireValue(typeof item.ref==='string'&&aliasPattern.test(item.ref)&&!/(?:_ORIGIN|_NAME)$/.test(item.ref),'Header reference must use 1–40 uppercase letters, digits or underscores, starting with a letter; do not end in _ORIGIN or _NAME.');
+    return {name,ref:item.ref};
+  });
+}
+
+
 export function boundedInteger(value,name,min,max){
   requireValue(typeof value==='number'&&Number.isInteger(value)&&value>=min&&value<=max,`${name} must be an integer from ${min} to ${max}.`);
   return value;
@@ -46,7 +67,8 @@ function apiConfiguration(a){
   }
   requireValue(method!=='HEAD'||(!contains&&!jsonAssertion),'HEAD requests cannot assert a response body.');
   const maxLatencyMs=a.maxLatencyMs===undefined||a.maxLatencyMs===null?null:boundedInteger(a.maxLatencyMs,'Maximum latency (ms)',10,10000);
-  return {path,method,status,contains,...(jsonAssertion?{jsonAssertion}:{}),...(maxLatencyMs?{maxLatencyMs}:{})};
+  const headers=headerReferences(a.headers);
+  return {path,method,status,contains,...(headers.length?{headers}:{}),...(jsonAssertion?{jsonAssertion}:{}),...(maxLatencyMs?{maxLatencyMs}:{})};
 }
 export function automation(kind,a){
   requireValue(TEST_KINDS.includes(kind),'Invalid test kind.');
@@ -56,6 +78,10 @@ export function automation(kind,a){
     const config=apiConfiguration(a);
     if(kind==='api')return config;
     return {...config,users:boundedInteger(a.users,'Concurrent users',2,10),rounds:boundedInteger(a.rounds,'Rounds',1,5)};
+  }
+  if(kind==='workflow'){
+    requireValue(!Array.isArray(a),'Workflow configuration must be an object.');
+    return {mode:choice(a.mode,['healthy','duplicate-demo'],'fixture mode'),records:boundedInteger(a.records,'Synthetic records',1,10)};
   }
   if(kind==='race'){
     requireValue(!Array.isArray(a),'Race configuration must be an object.');
