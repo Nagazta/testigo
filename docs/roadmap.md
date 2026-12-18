@@ -37,11 +37,17 @@
 - [ ] Optional direct provider integration with secure secret references and explicit consent; no data transmission in current release
 - [ ] Advanced AI automation generation with validation and redaction
 
-## v0.5 — Collaboration
+## v0.5 — Release planning
 - [x] Requirement traceability and release readiness review signals
 - [x] Standalone headless CI manifest runner and JSON/JUnit reports
 - [x] Manual GitHub issue draft/link handoff; no remote writes
 - [x] Planning and issue-link activity history
 - [ ] Direct GitHub integration, CI result import
-- [ ] Authentication, roles, authenticated audit logs, synchronization, encrypted secrets
-- [ ] Threat modeling and operational hardening before any hosted release
+## v0.6 — Local team workspace
+- [x] Opt-in owner setup, hashed passwords, expiring hashed sessions, account revocation and first-login password change
+- [x] Project membership scopes and owner/lead/tester/viewer access (owner-only local automation)
+- [x] Case assignments across revisions and authenticated execution attribution
+- [x] Local authenticated API activity history (not tamper-proof)
+- [ ] PostgreSQL and migration/export tooling
+- [ ] Direct GitHub issue synchronization and validated CI result import
+- [ ] Hosted collaboration, encrypted secrets, TLS, independent workers, and operational threat modeling

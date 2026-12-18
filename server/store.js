@@ -33,7 +33,20 @@ export function openStore(path = 'data/testigo.sqlite') {
     `);
     if(!runColumns.has('plan_id'))db.exec('ALTER TABLE runs ADD COLUMN plan_id INTEGER REFERENCES test_plans(id)');
     if(!columns('bugs').has('issue_url'))db.exec('ALTER TABLE bugs ADD COLUMN issue_url TEXT');
-    db.exec('CREATE INDEX IF NOT EXISTS plan_run_lookup ON runs(plan_id,case_id,id); COMMIT');
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS plan_run_lookup ON runs(plan_id,case_id,id);
+      CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,username TEXT NOT NULL UNIQUE,display_name TEXT NOT NULL,password_hash TEXT NOT NULL,owner INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,must_change INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL);
+      CREATE UNIQUE INDEX IF NOT EXISTS workspace_owner ON users(owner) WHERE owner=1;
+      CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),expires_at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions(user_id);
+      CREATE TABLE IF NOT EXISTS project_members(project_id INTEGER NOT NULL REFERENCES projects(id),user_id INTEGER NOT NULL REFERENCES users(id),role TEXT NOT NULL CHECK(role IN ('lead','tester','viewer')),PRIMARY KEY(project_id,user_id));
+      CREATE TABLE IF NOT EXISTS assignments(case_id INTEGER PRIMARY KEY REFERENCES cases(id),user_id INTEGER NOT NULL REFERENCES users(id),assigned_by INTEGER NOT NULL REFERENCES users(id),assigned_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS audit_events(id INTEGER PRIMARY KEY,project_id INTEGER REFERENCES projects(id),actor_id INTEGER NOT NULL REFERENCES users(id),action TEXT NOT NULL,resource TEXT NOT NULL,created_at TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS audit_project ON audit_events(project_id,id);
+    `);
+    if(!runColumns.has('actor_id'))db.exec('ALTER TABLE runs ADD COLUMN actor_id INTEGER REFERENCES users(id)');
+    db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');db.close();throw error;}
   const q = sql => db.prepare(sql);
   const all = (sql,...params) => q(sql).all(...params);
