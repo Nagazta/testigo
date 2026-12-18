@@ -62,3 +62,19 @@
 - [x] Manifest-bound CLI report import with replay and scope checks; never changes local readiness
 - [x] Automated mock acceptance workflow (including genuine browser checks and defect creation)
 - [ ] External GitHub issue writes, PostgreSQL, secrets and hosted execution remain future work
+
+
+## v0.8 — Professional workspace
+- [x] Original Testigo brand assets, consistent typography and semantic status colors
+- [x] Local light/dark/system theme, including team sign-in
+- [x] Responsive grouped navigation, keyboard focus and skip link
+- [x] Actual quality priorities and actionable filtered views
+- [x] Search, multiple filters, stable sorting and bounded pagination for cases, runs and bugs
+- [x] Unit and browser acceptance coverage for the new interface
+
+## v0.9 — Recommended next: QA workflow hardening
+- [ ] Improved environment and run history management
+- [ ] Locally managed, redacted secret references and custom API headers
+- [ ] Configurable evidence retention, attachment and export improvements
+- [ ] Authorized workflow scenarios with explicit cleanup and safety checks
+- [ ] Broader accessibility and cross-browser verification

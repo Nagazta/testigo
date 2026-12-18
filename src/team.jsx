@@ -1,10 +1,11 @@
 import React,{useEffect,useState} from 'react';
+import {Brand,ThemeControl} from './ui.jsx';
 
 const roles=['lead','tester','viewer'];
 function Field({name,children}){return <label className="field"><span>{name}</span>{children}</label>}
 function ErrorBox({error}){return error?<div className="error" role="alert">{error}</div>:null;}
 function Password({name='password',current=false}){return <input type="password" name={name} required minLength={current?undefined:12} maxLength={128} autoComplete={current?'current-password':'new-password'}/>}
-export function AuthScreen({session,api,onSession,onCancel,onLogout}){
+export function AuthScreen({session,api,onSession,onCancel,onLogout,theme,onTheme}){
   const changing=!!session.user,setup=session.setup;
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   async function submit(e){
@@ -13,7 +14,7 @@ export function AuthScreen({session,api,onSession,onCancel,onLogout}){
     catch(e){setError(e.message);}finally{setBusy(false);}
   }
   return <div className="auth-shell"><section className="auth-card panel">
-    <div className="brand auth-brand"><span className="brand-mark" aria-hidden="true">T.</span><div><strong>testigo<span className="brand-dot">.</span></strong><small>QUALITY ENGINEERING</small></div></div>
+    <Brand full/><div className="auth-theme"><ThemeControl theme={theme} onChange={onTheme}/></div>
     <div className="panel-head"><div><h1>{changing?'Change password':setup?'Set up workspace':'Sign in'}</h1><p>{changing?(session.user.must_change?'Replace your temporary password before accessing projects.':'Changing your password revokes existing sessions.'):setup?'Create the workspace owner using your server setup token.':'Enter your team account credentials.'}</p></div></div>
     <form className="form" onSubmit={submit}>
       {!changing&&<Field name="Username"><input name="username" autoComplete="username" required maxLength={40}/></Field>}

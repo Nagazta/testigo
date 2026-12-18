@@ -23,8 +23,11 @@ npm start
 
 Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API testing; browser tests will report a failure with instructions if Chromium is missing.
 
-## What's in v0.7.0
+## What's in v0.8.0
 
+- Professional quality engineering interface using Testigo’s own logo and brand; responsive navigation and light, dark or system theme (saved locally).
+- Real-data quality priorities with direct links to unexecuted cases, unresolved defects and active runs.
+- Search, combined filters, accessible sortable headers and pagination for test cases, runs and bug reports.
 - Separate project workspaces and authorized local environments.
 - Manual test cases, grouped by suite; priority, steps, expected results and recorded outcomes.
 - Read-only API assertions: GET/HEAD, HTTP status, expected response text, exact typed JSON properties, and latency budgets.
