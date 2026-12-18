@@ -31,7 +31,7 @@ export function GitHubIssuePanel({bug,api,onUpdate,onConfigure}){
   useEffect(()=>{let live=true;api(path).then(r=>{if(live)setData(r);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[bug.id,bug.issue_url,bug.status,api]);
   async function action(suffix,input,message,update=false){
     setBusy(true);setError('');setNotice('');setConfirmSync(false);setConfirmCreate(false);setConfirmReset(false);
-    try{const result=await api(path+'/'+suffix,'POST',input);setData(result);setNotice(message);if(update)await onUpdate();}
+    try{const result=await api(path+'/'+suffix,'POST',input);setData(result);if(update)await onUpdate();setNotice(message);}
     catch(e){setError(e.message);try{setData(await api(path));}catch{}}
     finally{setBusy(false);}
   }
