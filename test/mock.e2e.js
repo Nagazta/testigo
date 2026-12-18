@@ -18,8 +18,11 @@ test('mock QA acceptance: baseline passes, regression detects four defects, evid
   t.after(async()=>{for(const s of [app,baseline,regression]){s.closeAllConnections();await new Promise(r=>s.close(r));}store.db.close();await rm(dir,{recursive:true,force:true});});
   const browser=await chromium.launch();t.after(()=>browser.close());
   const page=await browser.newPage();page.setDefaultTimeout(30000);await page.goto(base);
+  await page.locator('.crumb b').filter({hasText:'Sample workspace'}).waitFor();
   await page.getByRole('button',{name:'+ Create mock workspace'}).click();
-  await page.getByText('Mock workspace created. No results are prefilled.',{exact:true}).waitFor();
+  await page.locator('.crumb b').filter({hasText:'Mock QA Lab'}).waitFor();
+  await page.getByRole('heading',{name:'Release planning',exact:true}).waitFor();
+  await page.getByText('Synthetic booking lab',{exact:true}).waitFor();
   const pid=store.get('SELECT id FROM projects WHERE mock_lab=1').id;
   const plans=store.all('SELECT * FROM test_plans WHERE project_id=? ORDER BY id',pid);
   await page.getByRole('row').filter({hasText:'Healthy baseline plan'}).getByRole('button',{name:'Open plan'}).click();
