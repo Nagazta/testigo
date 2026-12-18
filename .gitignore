@@ -11,3 +11,5 @@ release/
 *.testigo.lock
 data.pre-restore-*/
 data.restore-*/
+website-dist/
+website-preview/

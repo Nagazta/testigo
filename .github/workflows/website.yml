@@ -1,0 +1,52 @@
+name: Testigo homepage checks
+on:
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'scripts/website-*.js'
+      - '.github/workflows/website.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'scripts/website-*.js'
+      - '.github/workflows/website.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Capture actual synthetic workspace if screenshots are not present
+        run: |
+          if ! test -f website/assets/workspace.jpg || ! test -f website/assets/planning.jpg; then
+            npm run build
+            node scripts/website-capture.js
+          fi
+      - run: node scripts/website-build.js
+      - run: node scripts/website-test.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testigo-homepage-preview
+          path: |
+            website-preview/
+            website/assets/*.jpg
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: testigo-homepage-static
+          path: website-dist/
+          if-no-files-found: error
+          retention-days: 30

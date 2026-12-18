@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142820">
+  <meta name="description" content="Testigo is a local-first QA workspace to plan tests, execute real checks, capture evidence and review release readiness.">
+  <title>Testigo — Evidence before assumptions.</title>
+  <link rel="icon" href="assets/testigo-mark.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header">
+    <div class="container nav">
+      <a class="brand" href="#top" aria-label="Testigo home">
+        <img src="assets/testigo-mark.png" alt="" width="44" height="44">
+        <span><strong>TESTIGO</strong><small>QUALITY ENGINEERING</small></span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#workspace">Workspace</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#download">Get started</a>
+      </nav>
+      <a class="nav-repo" href="https://github.com/Nagazta/testigo">GitHub <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main id="main">
+    <section id="top" class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="overline"><span></span> Local-first quality engineering</p>
+          <h1>Evidence before <em>assumptions.</em></h1>
+          <p class="lede">Plan your tests, execute real checks, capture evidence, and turn findings into confident release decisions. In one workspace that stays on your machine.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#download">Get Testigo <span aria-hidden="true">↓</span></a>
+            <a class="button button-text" href="#workspace">Explore the workspace <span aria-hidden="true">→</span></a>
+          </div>
+          <p class="hero-note">No mandatory cloud account. No AI-generated test verdicts.</p>
+        </div>
+        <figure class="preview">
+          <div class="preview-top"><span class="preview-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Testigo / Local workspace</span><span>v1.0</span></div>
+          <img src="assets/workspace.jpg" alt="Testigo workspace showing actual results from a synthetic QA booking lab" width="1440" height="900" fetchpriority="high">
+          <figcaption>Actual Testigo workspace · Synthetic booking lab</figcaption>
+        </figure>
+      </div>
+    </section>
+    <div class="strip">
+      <div class="container strip-grid">
+        <p>Built for the work<br><strong>behind every release.</strong></p>
+        <div><strong>Test management</strong><small>Cases, plans & requirements</small></div>
+        <div><strong>Real execution</strong><small>Manual, API & browser checks</small></div>
+        <div><strong>Traceable evidence</strong><small>Runs, defects & release reports</small></div>
+      </div>
+    </div>
+    <section id="workspace" class="section container workspace">
+      <div class="section-head">
+        <p class="overline"><span></span> One connected workspace</p>
+        <h2>From test case to<br>release evidence.</h2>
+        <p>Testigo connects the work QA teams already do, without hiding the details behind a score.</p>
+      </div>
+      <div class="features">
+        <article><span class="feature-icon" aria-hidden="true">▤</span><h3>Test planning</h3><p>Organize test cases into suites, pin revisions in release plans, and trace coverage back to requirements.</p></article>
+        <article><span class="feature-icon" aria-hidden="true">▶</span><h3>Execution</h3><p>Record manual outcomes or run authorized API and Chromium checks. Compare concurrent requests and repeatable synthetic labs.</p></article>
+        <article><span class="feature-icon" aria-hidden="true">◉</span><h3>Evidence & defects</h3><p>Inspect assertions, logs, screenshots and traces. Record defects and export quality reports with the underlying evidence.</p></article>
+        <article><span class="feature-icon" aria-hidden="true">⇄</span><h3>Developer integration</h3><p>Run pinned plans in CI, import matching reports, and opt in to GitHub issue synchronization when you're ready.</p></article>
+      </div>
+    </section>
+    <section id="workflow" class="workflow">
+      <div class="container workflow-grid">
+        <div>
+          <p class="overline light"><span></span> Release workflow</p>
+          <h2>Releases are<br>not guesswork.</h2>
+          <ol class="steps">
+            <li><div><h3>Define what matters</h3><p>Connect requirements to cases and choose the authorized target.</p></div></li>
+            <li><div><h3>Run the checks</h3><p>Execute the automated plan, verify manual cases and review failures.</p></div></li>
+            <li><div><h3>Review the evidence</h3><p>Identify gaps, defects and regressions before deciding whether to release.</p></div></li>
+          </ol>
+        </div>
+        <figure class="plan-preview">
+          <img src="assets/planning.jpg" alt="Actual Testigo release planning view with requirements, baseline and regression plans" width="1440" height="900" loading="lazy">
+          <figcaption>Release planning · Baseline and intentionally defective mock builds</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="container section trust">
+      <div>
+        <p class="overline"><span></span> Your data, your environment</p>
+        <h2>Local by design.</h2>
+        <p>Testigo runs on your machine with SQLite persistence, optional local-team roles and verified backup and restore. It does not require an AI subscription or send your test cases to an external service.</p>
+      </div>
+      <dl class="facts">
+        <div><dt>Storage</dt><dd>Local SQLite & evidence</dd></div>
+        <div><dt>Automation</dt><dd>Authorized loopback targets</dd></div>
+        <div><dt>Team access</dt><dd>Optional local roles</dd></div>
+        <div><dt>Recovery</dt><dd>Verified backups & restore</dd></div>
+      </dl>
+    </section>
+    <section id="download" class="download">
+      <div class="container download-grid">
+        <div><p class="overline"><span></span> Get started</p><h2>Ready to put it<br>to the test?</h2><p>Get the v1.0 release bundle. Install Node.js 24 or later, extract the ZIP, then use the included setup scripts. A built-in mock QA lab is ready for safe testing.</p></div>
+        <div class="download-panel"><h3>Testigo v1.0.0</h3><p>Source and compiled interface. Requires Node.js and dependency installation. Chromium is optional for manual/API work.</p><a class="button button-primary" href="https://github.com/Nagazta/testigo/releases/tag/v1.0.0">View release on GitHub <span aria-hidden="true">↗</span></a><a class="download-doc" href="https://github.com/Nagazta/testigo/blob/main/docs/release-v1.md">Installation & upgrade guide <span aria-hidden="true">→</span></a><small>Repository access is required while Testigo is private.</small></div>
+      </div>
+    </section>
+  </main>
+  <footer class="footer"><div class="container footer-grid"><a class="brand" href="#top"><img src="assets/testigo-mark.png" alt="" width="38" height="38"><span><strong>TESTIGO</strong><small>QUALITY ENGINEERING</small></span></a><p>Evidence before assumptions.</p><div><a href="https://github.com/Nagazta/testigo">GitHub</a><a href="https://github.com/Nagazta/testigo/blob/main/SECURITY.md">Security</a><a href="#top">Back to top ↑</a></div></div></footer>
+</body>
+</html>
