@@ -71,12 +71,17 @@ export function createRunner(store,{evidenceDir='data/evidence',api=runApi,brows
       finish(job.id,controller.signal.aborted?'cancelled':'failed',message,error.evidence||null);
     }finally{clearTimeout(deadline);active=null;void drain();}
   }
-  return {
-    enqueue(testCase,env,planId=null,actorId=null){
-      if(queue.length>=20)throw new Error('Queue is full; wait for existing runs.');
+  function enqueueMany(entries,planId=null,actorId=null){
+    if(!entries.length||entries.length+queue.length+(active?1:0)>20)throw new Error('Queue is full; wait for existing runs.');
+    const jobs=store.transaction(()=>entries.map(({testCase,env})=>{
       const id=store.insert('INSERT INTO runs(case_id,environment_id,status,started_at,plan_id,actor_id) VALUES(?,?,?,?,?,?)',testCase.id,env?.id??null,'queued',now(),planId,actorId);
-      queue.push({id,case:testCase,env});void drain();return id;
-    },
+      return {id,case:testCase,env};
+    }));
+    queue.push(...jobs);void drain();return jobs.map(j=>j.id);
+  }
+  return {
+    enqueue(testCase,env,planId=null,actorId=null){return enqueueMany([{testCase,env}],planId,actorId)[0];},
+    enqueueMany,
     cancel(id){
       if(active?.id===id){active.controller.abort(new Error('Cancelled by user.'));return true;}
       const index=queue.findIndex(j=>j.id===id);

@@ -42,12 +42,23 @@
 - [x] Standalone headless CI manifest runner and JSON/JUnit reports
 - [x] Manual GitHub issue draft/link handoff; no remote writes
 - [x] Planning and issue-link activity history
-- [ ] Direct GitHub integration, CI result import
+- [ ] Direct GitHub integration
+- [x] Validated CI result import as separate evidence (v0.7)
 ## v0.6 — Local team workspace
 - [x] Opt-in owner setup, hashed passwords, expiring hashed sessions, account revocation and first-login password change
 - [x] Project membership scopes and owner/lead/tester/viewer access (owner-only local automation)
 - [x] Case assignments across revisions and authenticated execution attribution
 - [x] Local authenticated API activity history (not tamper-proof)
 - [ ] PostgreSQL and migration/export tooling
-- [ ] Direct GitHub issue synchronization and validated CI result import
+- [ ] Direct GitHub issue synchronization
+- [x] Validated CI result import as separate evidence (v0.7)
 - [ ] Hosted collaboration, encrypted secrets, TLS, independent workers, and operational threat modeling
+
+
+## v0.7 — Mock testing milestone
+- [x] Synthetic booking fixture, healthy and intentionally defective versions
+- [x] Fresh mock workspace provisioning, requirements, test cases and pinned plans
+- [x] Atomic batch queueing, manual exclusions and real execution evidence
+- [x] Manifest-bound CLI report import with replay and scope checks; never changes local readiness
+- [x] Automated mock acceptance workflow (including genuine browser checks and defect creation)
+- [ ] External GitHub issue writes, PostgreSQL, secrets and hosted execution remain future work

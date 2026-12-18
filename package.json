@@ -1,6 +1,6 @@
 {
   "name": "testigo",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,7 +13,8 @@
     "test": "node --test test/*.test.js",
     "test:browser": "node --test test/browser.e2e.js",
     "setup:browsers": "playwright install chromium",
-    "test:plan": "node scripts/run-plan.js"
+    "test:plan": "node scripts/run-plan.js",
+    "test:mock": "node --test test/mock.e2e.js"
   },
   "dependencies": {
     "playwright": "1.66.0",
