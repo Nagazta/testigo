@@ -61,7 +61,7 @@
 - [x] Atomic batch queueing, manual exclusions and real execution evidence
 - [x] Manifest-bound CLI report import with replay and scope checks; never changes local readiness
 - [x] Automated mock acceptance workflow (including genuine browser checks and defect creation)
-- [ ] External GitHub issue writes, PostgreSQL, secrets and hosted execution remain future work
+- [ ] External GitHub issue writes, PostgreSQL, encrypted secret storage and hosted execution remain future work
 
 
 ## v0.8 — Professional workspace
@@ -72,9 +72,21 @@
 - [x] Search, multiple filters, stable sorting and bounded pagination for cases, runs and bugs
 - [x] Unit and browser acceptance coverage for the new interface
 
-## v0.9 — Recommended next: QA workflow hardening
-- [ ] Improved environment and run history management
-- [ ] Locally managed, redacted secret references and custom API headers
-- [ ] Configurable evidence retention, attachment and export improvements
-- [ ] Authorized workflow scenarios with explicit cleanup and safety checks
-- [ ] Broader accessibility and cross-browser verification
+## v0.9 — QA workflow hardening
+- [x] Runtime reference-only API headers with explicit origin/header binding; no value stored in cases, manifests or generated reports
+- [x] Record lifecycle lab with healthy and deliberately defective fixtures, GET/POST/PATCH/DELETE and verified cleanup after failures and cancellation
+- [x] Internal lifecycle lab support in local test plans, CLI and separate CI evidence imports
+- [x] File inventory across completed project runs, scoped downloads, explicit file removal, confirmed retention cleanup and removal history
+- [x] Regression automation for credentials, cleanup, scoped file access, browser UI and existing mock lab
+- [ ] Environment editing, full historical run search, arbitrary attachments and additional export formats
+- [ ] General external mutation workflows, encrypted credential vault, automatic retention policies and cross-browser verification
+
+## v0.10 — Developer integrations
+- [ ] Opt-in GitHub issue creation and synchronization with explicit scoped credentials
+- [ ] CI/CD execution presets and report import improvements
+- [ ] More regression reporting and release workflow integrations
+
+## v1.0 — Stable public release
+- [ ] Installation and upgrade documentation, dependency lockfile, repeatable package
+- [ ] Security review, licensing and backup/restore guidance
+- [ ] Cross-browser and platform acceptance testing

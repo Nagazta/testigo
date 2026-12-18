@@ -240,3 +240,13 @@ dialog::backdrop { background: #07130f9e; }
 }
 @media(max-width:420px){.request-row{grid-template-columns:1fr}.step-top{flex-wrap:wrap}.step-top>select{min-width:120px}.step-controls{margin-left:auto}.outcome{justify-content:space-between}.progress-ring{width:105px;height:105px}.progress-ring>div{width:82px;height:82px}.progress-ring strong{font-size:20px}.legend{min-width:110px}.form{padding:15px}.primary,.secondary{padding-left:10px;padding-right:10px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important;}}
+
+/* v0.9: evidence administration and local header references */
+.badge.workflow{--badge-fg:var(--purple-fg);--badge-bg:var(--purple-bg);--badge-line:var(--purple-line)}
+.header-editor,.header-reference{display:grid;gap:10px;min-width:0}.header-editor{border-top:1px solid var(--line);padding-top:12px}.header-reference{padding:12px}.header-reference>button{justify-self:start}
+.header-reference .code{overflow-wrap:anywhere;white-space:normal}
+.evidence-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.evidence-retention{padding:16px 18px;display:flex;gap:12px;align-items:end;flex-wrap:wrap}.evidence-retention .field{max-width:215px;flex:1 1 155px}
+.evidence-confirm{margin:12px 18px;padding:12px;display:grid;gap:10px;background:var(--subtle);border:1px solid var(--line);border-radius:6px;min-width:0}.evidence-confirm>.table-wrap{max-height:240px}
+.danger-button{background:var(--danger-bg);color:var(--danger-fg);border:1px solid var(--danger-line);min-height:35px;padding:7px 11px;font-weight:650}.danger-button:hover:not(:disabled){border-color:var(--danger-fg)}
+@media(max-width:700px){.evidence-confirm{margin:12px}.evidence-retention{padding:12px}.header-reference .form-grid{grid-template-columns:1fr}}

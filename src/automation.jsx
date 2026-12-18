@@ -40,7 +40,14 @@ export function ApiEditor({config,onChange,concurrent=false}){
         <label className="field"><span>Rounds</span><input required type="number" min={1} max={5} value={config.rounds} onChange={e=>update('rounds',e.target.value)}/></label></div>
         <small>Planned requests: {Number(config.users)*Number(config.rounds)||0} · up to 10 requests per wave, 50 per run, 250 ms between waves. Every request must pass.</small>
       </div>}
-      <small>Requests stay within the selected environment. No credentials or mutation methods.</small>
+      <section className="header-editor" aria-label="Request header references"><div className="inline-actions"><h3>Request headers</h3><button type="button" className="secondary compact" disabled={(config.headers?.length??0)>=8} onClick={()=>update('headers',[...(config.headers||[]),{name:'authorization',ref:''}])}>+ Add header reference</button></div>
+        <small>Header values are supplied by the local process, never entered or saved here. Each reference must be bound to the exact authorized origin and header name.</small>
+        {(config.headers||[]).map((header,i)=><div className="step-card header-reference" key={i}><div className="form-grid">
+          <label className="field"><span>Header {i+1} name</span><input required maxLength={65} value={header.name} onChange={e=>update('headers',config.headers.map((h,n)=>n===i?{...h,name:e.target.value}:h))} placeholder="Authorization or X-API-Key"/></label>
+          <label className="field"><span>Header {i+1} reference</span><input required maxLength={40} pattern="[A-Z][A-Z0-9_]{0,39}" value={header.ref} onChange={e=>update('headers',config.headers.map((h,n)=>n===i?{...h,ref:e.target.value}:h))} placeholder="QA_TOKEN"/></label>
+        </div><small className="code">{header.ref&&/^[A-Z][A-Z0-9_]{0,39}$/.test(header.ref)?'TESTIGO_HEADER_'+header.ref+' (+ _ORIGIN and _NAME)':'Configure the reference in the server environment.'}</small><button type="button" className="secondary compact" aria-label={'Remove header '+(i+1)} onClick={()=>update('headers',config.headers.filter((_,n)=>n!==i))}>Remove header</button></div>)}
+      </section>
+      <small>GET/HEAD only. Requests stay within the selected environment; redirects are rejected.</small>
     </div>
   </section>;
 }
@@ -55,8 +62,25 @@ export function RaceEditor({config,onChange}){
     </div>
   </section>;
 }
+export function WorkflowEditor({config,onChange}){
+  return <section className="builder" aria-label="Workflow lab configuration">
+    <div className="builder-heading"><div><h3>Disposable record lifecycle</h3><small>Real HTTP operations on an isolated synthetic API.</small></div></div>
+    <div className="builder-body">
+      <label className="field"><span>Workflow fixture mode</span><select value={config.mode} onChange={e=>onChange({...config,mode:e.target.value})}><option value="healthy">Healthy duplicate protection (should pass)</option><option value="duplicate-demo">Intentionally allows duplicates (should fail)</option></select></label>
+      <label className="field"><span>Synthetic record count</span><input type="number" required min={1} max={10} value={config.records} onChange={e=>onChange({...config,records:e.target.value})}/></label>
+      <div className="callout"><b>Create → read → update → duplicate check → cleanup</b><p>Testigo checks actual HTTP results and verifies deletions. The temporary API is created for this run and disposed even after a failed assertion or cancellation. No external application is targeted.</p></div>
+    </div>
+  </section>;
+}
+function WorkflowMetrics({metrics}){
+  return <div className="run-metrics"><h3>Workflow results</h3><div className="run-metric-grid">{[['Created',metrics.created],['Updated',metrics.updated],['Duplicates rejected',metrics.duplicatesRejected],['Records remaining',metrics.remaining??'Unknown'],['Cleanup',metrics.cleanup]].map(([label,value])=><div className="run-metric" key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
+    <div className={metrics.cleanup==='completed'?'callout':'inline-warning'}><b>{metrics.cleanup==='completed'?'Verified cleanup':'Cleanup not verified'}</b><p>{metrics.cleanup==='completed'?'No synthetic records remained before the fixture was disposed.':'The isolated fixture was disposed, but HTTP cleanup could not be fully verified.'}</p></div>
+    <div className="table-wrap" role="region" aria-label="Workflow assertions" tabIndex={0}><table><thead><tr><th>Operation</th><th>Record</th><th>HTTP</th><th>Outcome</th></tr></thead><tbody>{metrics.steps?.map((s,i)=><tr key={i}><td>{s.step}</td><td>{s.record}</td><td>{s.status??'—'}</td><td><span className={'badge '+(s.passed?'passed':'failed')}>{s.passed?'Passed':'Failed'}</span></td></tr>)}</tbody></table></div>
+  </div>;
+}
 export function RunMetrics({metrics}){
   if(!metrics)return null;
+  if(metrics.type==='workflow')return <WorkflowMetrics metrics={metrics}/>;
   const race=metrics.type==='race';
   const cards=race?[
     ['Participants',metrics.participants],['Accepted',metrics.reserved],['Conflicts',metrics.conflicts],['Cleanup',metrics.cleanup]

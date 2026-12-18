@@ -6,6 +6,7 @@
   "cases": [
     {"id":1,"title":"Demo service health","revision":1,"kind":"api","automation":{"method":"GET","path":"/health","status":200,"jsonAssertion":{"path":"status","expected":"healthy"}}},
     {"id":2,"title":"Concurrent health checks","revision":1,"kind":"concurrent","automation":{"method":"GET","path":"/health","status":200,"users":3,"rounds":1}},
-    {"id":3,"title":"Reservation invariant","revision":1,"kind":"race","automation":{"mode":"atomic","participants":4}}
+    {"id":3,"title":"Reservation invariant","revision":1,"kind":"race","automation":{"mode":"atomic","participants":4}},
+    {"id":4,"title":"Synthetic record lifecycle","revision":1,"kind":"workflow","automation":{"mode":"healthy","records":3}}
   ]
 }

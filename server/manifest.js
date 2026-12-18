@@ -8,7 +8,7 @@ export function validateManifest(input){
   const cases=input.cases.map(c=>{
     requireValue(c&&typeof c==='object','Invalid manifest case.');
     const cid=boundedInteger(c.id,'Case ID',1,Number.MAX_SAFE_INTEGER);requireValue(!seen.has(cid),'Duplicate case ID.');seen.add(cid);
-    const kind=choice(c.kind,['api','browser','concurrent','race'],'automated test kind');
+    const kind=choice(c.kind,['api','browser','concurrent','race','workflow'],'automated test kind');
     return {id:cid,title:str(c.title,'Case title',{max:160}),revision:boundedInteger(c.revision,'Revision',1,Number.MAX_SAFE_INTEGER),kind,automation:automation(kind,c.automation)};
   });
   return {schema:1,binding:input.binding??null,title:str(input.title,'Plan title',{max:160}),origin:input.origin==null?null:localOrigin(input.origin),excludedManual:boundedInteger(input.excludedManual??0,'Excluded manual count',0,20),cases};

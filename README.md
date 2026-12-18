@@ -23,11 +23,14 @@ npm start
 
 Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API testing; browser tests will report a failure with instructions if Chromium is missing.
 
-## What's in v0.8.0
+## What's in v0.9.0
 
 - Professional quality engineering interface using Testigo’s own logo and brand; responsive navigation and light, dark or system theme (saved locally).
 - Real-data quality priorities with direct links to unexecuted cases, unresolved defects and active runs.
 - Search, combined filters, accessible sortable headers and pagination for test cases, runs and bug reports.
+- Reference-only custom API headers, bound to the exact authorized loopback origin and header name.
+- Disposable record lifecycle lab with real CRUD, duplicate-rejection assertions and independently verified cleanup.
+- Project evidence inventory with downloads, explicit removal, age-based cleanup preview and removal history.
 - Separate project workspaces and authorized local environments.
 - Manual test cases, grouped by suite; priority, steps, expected results and recorded outcomes.
 - Read-only API assertions: GET/HEAD, HTTP status, expected response text, exact typed JSON properties, and latency budgets.
@@ -131,11 +134,22 @@ For recorded steps:
 
 The recorder captures supported click and input interactions in the main page, not raw input values, displayed text, credentials or cookies. Selectors can be imperfect and must be reviewed. Popups, iframes, direct address-bar navigation, file uploads, complex gestures and select controls are not reliably recorded. One session can run at a time for up to five minutes or 14 steps (one slot remains for an assertion); the session is temporary until saved as a test case. A graphical desktop and installed Chromium are required for recording. Use the visual editor on headless systems.
 
+## Local request header references
+
+For API or concurrent cases, add a header reference such as `Authorization` → `QA_TOKEN` in the visual editor. The saved case, exports and CI manifests contain only the header name and reference. Set the three environment variables on the machine running Testigo or the authorized CLI, **before starting it**. Use a disposable test credential, not a production token.
+
+See [v0.9 advanced QA workflows](docs/advanced-workflows.md) for Windows and Bash setup, the workflow lab, evidence retention, and limitations.
+
 ## Concurrent testing and the race lab
 
 - Create a **Concurrent API requests** case, configure the request, optional exact JSON assertion and response-time budget, and choose 2–10 users and 1–5 rounds (up to 50 requests). Each round issues real overlapping GET/HEAD requests to the explicitly authorized loopback environment. The result includes status, elapsed time and assertion verdict per request, plus nearest-rank p50/p95 and maximum latency. This is a small regression workload, not an industrial-scale load-testing benchmark.
 - Create a **Reservation race lab** case. Choose the atomic fixture to verify one success and all other requests rejected, or the intentionally unsafe demo to see a reproducible double-booking failure. No external target is needed. The isolated fixture and synthetic actors are created for that run only; the runner shuts down the listener and clears its own data even if the invariant fails. Arbitrary mutation requests and cleanup of external data are not supported.
+- Create a **Record lifecycle lab** case to exercise a temporary HTTP API: create 1–10 synthetic records, read, update, verify, try a duplicate, then delete and check each record returns HTTP 404. Choose healthy or intentionally defective duplicate behavior. It runs without a project environment and supports release plans and the CLI.
 - Use **Import CSV** for up to 100 manual cases per batch. Required headers: `title,suite,priority,steps,expected`. Quote cells with commas or line breaks; priorities are low, medium, high or critical. A failed validation rejects the entire import. **Export cases CSV** includes all revisions and automation configurations; it is a report, not a re-importable template. Use project JSON export for richer data.
+
+## Evidence management
+
+Open **Evidence** to inspect actual screenshot and trace files across the selected project, including older completed runs. Download a file or open its linked run. In team mode, only the owner can remove evidence. To reclaim storage, preview files older than the chosen retention period and confirm the exact preview. No automatic deletion is enabled; file removals preserve execution status, notes, logs, defects and plan readiness. The removal history records up to the last 100 confirmed file deletions in the interface.
 
 ## Insights, test data and draft assistance
 
@@ -211,6 +225,9 @@ The browser and mock acceptance commands require installed Chromium. Core tests 
 - `server/browser-safety.js` — shared browser request policy.
 - `server/runner.js` — bounded, serial execution queue.
 - `server/api-check.js` — read-only HTTP assertions, concurrent workloads and request metrics.
+- `server/request-headers.js` — runtime binding of local reference-only header values.
+- `server/workflow-lab.js` — isolated record lifecycle fixture and cleanup verification.
+- `server/evidence.js` and `src/evidence.jsx` — scoped file inventory, downloads and explicit retention cleanup.
 - `server/race-lab.js` — disposable synthetic reservation fixture and invariant checks.
 - `server/csv.js` — strict manual case import and formula-safe report export.
 - `server/validation.js` — input and target validation.

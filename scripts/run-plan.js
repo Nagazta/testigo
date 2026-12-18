@@ -6,11 +6,11 @@ import {parseArgs} from 'node:util';
 import {performance} from 'node:perf_hooks';
 import {randomUUID} from 'node:crypto';
 import {createDemo} from '../server/index.js';
-import {runApi,runBrowser,runConcurrent,runRace} from '../server/runner.js';
-import {requireValue} from '../server/validation.js';
+import {runApi,runBrowser,runConcurrent,runRace,runWorkflow} from '../server/runner.js';
+import {requireValue,INTERNAL_KINDS} from '../server/validation.js';
 import {validateManifest,manifestHash} from '../server/manifest.js';
 export {validateManifest} from '../server/manifest.js';
-const engines={api:runApi,browser:runBrowser,concurrent:runConcurrent,race:runRace};
+const engines={api:runApi,browser:runBrowser,concurrent:runConcurrent,race:runRace,workflow:runWorkflow};
 const escapeXml=v=>String(v??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 export function toJUnit(report){
   return '<?xml version="1.0" encoding="UTF-8"?>\n'+`<testsuite name="${escapeXml(report.title)}" tests="${report.results.length}" failures="${report.results.filter(r=>r.status==='failed').length}" skipped="${report.results.filter(r=>r.status==='cancelled').length}" time="${(report.durationMs/1000).toFixed(3)}">${report.results.map(r=>`<testcase classname="testigo.${escapeXml(r.kind)}" name="${escapeXml(r.title+' v'+r.revision)}" time="${(r.durationMs/1000).toFixed(3)}">${r.status==='failed'?'<failure message="'+escapeXml(r.message)+'"/>':r.status==='cancelled'?'<skipped message="'+escapeXml(r.message)+'"/>':''}</testcase>`).join('')}</testsuite>\n`;
@@ -21,7 +21,7 @@ export async function executeManifest(manifest,{origin=manifest.origin,signal,ou
     const timerStart=performance.now(),controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(new Error('Case exceeded 60 second deadline.')),60000);
     const combined=AbortSignal.any([signal,controller.signal]);let status='passed',message='All assertions passed.',metrics=null;
-    try{combined.throwIfAborted();await engines[c.kind]({origin:c.kind==='race'?null:origin,config:c.automation,signal:combined,log:m=>log(c.id+': '+m),recordMetrics:m=>metrics=m,evidenceDir:join(outputDir,'evidence'),runId:c.id});combined.throwIfAborted();}
+    try{combined.throwIfAborted();requireValue(mode!=='demo'||!c.automation.headers?.length,'Header references are disabled in demo mode. Use an authorized pinned target.');await engines[c.kind]({origin:INTERNAL_KINDS.includes(c.kind)?null:origin,config:c.automation,signal:combined,log:m=>log(c.id+': '+m),recordMetrics:m=>metrics=m,evidenceDir:join(outputDir,'evidence'),runId:c.id});combined.throwIfAborted();}
     catch(error){status=signal.aborted?'cancelled':'failed';message=String(error.message||'Execution error').split('\n')[0].slice(0,300);}
     finally{clearTimeout(timeout);}
     results.push({id:c.id,title:c.title,revision:c.revision,kind:c.kind,status,message,durationMs:Math.round(performance.now()-timerStart),metrics});
@@ -33,7 +33,7 @@ async function main(){
   requireValue(values.manifest,'Supply --manifest <path>.');
   requireValue(values.demo||values.authorized,'Use --demo for the disposable demo or --authorized for an owned loopback target.');
   const bytes=await readFile(values.manifest);requireValue(bytes.length<=256000,'Manifest too large.');
-  const manifest=validateManifest(JSON.parse(bytes.toString())),needsOrigin=manifest.cases.some(c=>c.kind!=='race');
+  const manifest=validateManifest(JSON.parse(bytes.toString())),needsOrigin=manifest.cases.some(c=>!INTERNAL_KINDS.includes(c.kind));
   const controller=new AbortController();let demo,origin=manifest.origin;
   const stop=()=>controller.abort(new Error('Interrupted by operator.'));
   process.on('SIGINT',stop);process.on('SIGTERM',stop);

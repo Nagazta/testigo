@@ -76,7 +76,7 @@ test('CLI runs the real demo and writes JSON/JUnit, returning failure when asser
     assert.equal(await invoke(['--manifest','examples/demo-plan.json','--out',dir]),2);
     assert.equal(await invoke(['--demo','--manifest','examples/demo-plan.json','--out',dir]),0);
     const runs=await readdir(dir);assert.equal(runs.length,1);
-    const report=JSON.parse(await readFile(join(dir,runs[0],'report.json'),'utf8'));assert.equal(report.results.length,3);assert.ok(report.results.every(r=>r.status==='passed'));
+    const report=JSON.parse(await readFile(join(dir,runs[0],'report.json'),'utf8'));assert.equal(report.results.length,4);assert.ok(report.results.every(r=>r.status==='passed'));
     const junit=await readFile(join(dir,runs[0],'junit.xml'),'utf8');assert.match(junit,/failures="0"/);
     const manifest=JSON.parse(await readFile('examples/demo-plan.json','utf8'));manifest.cases[0].automation.status=404;
     const input=join(dir,'failed.json');await writeFile(input,JSON.stringify(manifest));
