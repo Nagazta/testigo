@@ -465,8 +465,11 @@ test('v0.10 integration UI reviews issue writes, pulls/pushes status and downloa
   assert.equal(calls.filter(c=>c.method==='PATCH').length,0);
   await dialog.getByRole('button',{name:'Close dialog'}).click();
   await page.waitForFunction(()=>document.querySelector('[aria-label="Status of Integration synthetic bug"]')?.value==='resolved');
+  const localUpdate=page.waitForResponse(r=>r.url().endsWith('/api/bugs/'+bug)&&r.request().method()==='PATCH');
   await page.getByLabel('Status of Integration synthetic bug').selectOption('open');
-  await page.getByText('Bug status updated.',{exact:true}).waitFor();
+  assert.equal((await localUpdate).status(),200);
+  await page.locator('.notice').filter({hasText:'Bug status updated.'}).waitFor();
+  assert.equal(store.get('SELECT status FROM bugs WHERE id=?',bug).status,'open');
   await page.getByRole('button',{name:'Integration synthetic bug'}).click();
   await dialog.getByRole('button',{name:'Refresh GitHub status'}).click();
   await dialog.getByText('GitHub issue status refreshed.',{exact:true}).waitFor();
