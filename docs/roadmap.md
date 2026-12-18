@@ -88,7 +88,8 @@
 - [x] Mock GitHub transport tests, owner authorization, browser UX and regression acceptance
 - [ ] Background webhook-driven synchronization, live token validation, GitHub workflow installation and hosted runners
 
-## v1.0 — Stable public release
-- [ ] Installation and upgrade documentation, dependency lockfile, repeatable package
-- [ ] Security review, licensing and backup/restore guidance
-- [ ] Cross-browser and platform acceptance testing
+## v1.0 — Local-first release
+- [x] Installation and upgrade documentation, dependency lockfile, repeatable package
+- [x] Targeted HTTP/storage hardening, licensing, verified backup/restore and schema compatibility
+- [x] CI acceptance gates for Linux and Windows, Chromium/Firefox/WebKit UI smoke and synthetic performance
+- [ ] Independent penetration testing, production multi-tenant hosting, macOS physical-device acceptance and external integration testing remain future work

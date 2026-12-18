@@ -58,7 +58,7 @@ Self-hosted runners execute repository code on their host. Use an isolated, disp
 
 If the exported plan references request headers, create the corresponding `TESTIGO_HEADER_<REF>` GitHub Actions secrets in the intended repository. The generated YAML contains only secret references and the validated local origin/header name bindings, never the values. An alias used for conflicting header names blocks preset generation; fix the case revisions and plan. Review the exported manifest: it can contain synthetic fill values and other authored data. Do not commit sensitive data or expose private artifacts.
 
-Per-run, per-attempt output directories prevent old reports from being uploaded accidentally. Only JSON/JUnit reports are uploaded for seven days, including failures; screenshots and trace files stay local to the runner. The workflow does not automatically import its report into Testigo or authorize deployment. Manually import the matching authorized `report.json` under Planning, after reviewing it. A synthetic demo report is not eligible for a pinned plan import. A package lockfile is not yet maintained; presets use the repository's existing `npm install` approach.
+Per-run, per-attempt output directories prevent old reports from being uploaded accidentally. Only JSON/JUnit reports are uploaded for seven days, including failures; screenshots and trace files stay local to the runner. The workflow does not automatically import its report into Testigo or authorize deployment. Manually import the matching authorized `report.json` under Planning, after reviewing it. A synthetic demo report is not eligible for a pinned plan import. Since v1.0, presets use `npm ci` against the committed dependency lockfile.
 
 ## Release review reports
 

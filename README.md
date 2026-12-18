@@ -4,10 +4,12 @@
 
 ## Start locally (Windows, macOS or Linux)
 
-Install Node.js 24 or later, then:
+Install Node.js 24 or later. On Windows, run **Setup-Testigo.cmd** (or `Setup-Testigo.cmd --no-browser` for manual/API testing), then **Start-Testigo.cmd**. No administrator access is required by these scripts.
+
+Alternatively, in a terminal:
 
 ```bash
-npm install
+npm ci
 npm run setup:browsers
 npm run dev
 ```
@@ -23,7 +25,12 @@ npm start
 
 Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API testing; browser tests will report a failure with instructions if Chromium is missing.
 
-## What's in v0.10.0
+## What's in v1.0.0
+
+- Reproducible dependency installation, Windows setup/start helpers and a versioned source bundle with a prebuilt interface.
+- Offline verified SQLite/evidence backups, non-destructive restore, schema compatibility checks and a workspace lock.
+- HTTP request hardening, cross-browser interface smoke tests and bounded synthetic performance checks.
+- [Release and upgrade guide](docs/release-v1.md), [security boundaries](SECURITY.md) and [license](LICENSE).
 
 - Professional quality engineering interface using Testigo’s own logo and brand; responsive navigation and light, dark or system theme (saved locally).
 - Real-data quality priorities with direct links to unexecuted cases, unresolved defects and active runs.
@@ -74,7 +81,7 @@ npm run test:mock
 
 ## Authenticated team mode (optional)
 
-Testigo starts in the familiar single-user local mode by default. To enable the authenticated workspace, back up the `data/` directory while Testigo is stopped. Then set a unique, randomly generated setup token (at least 32 characters) and start the **bundled** app:
+Testigo starts in the familiar single-user local mode by default. To enable the authenticated workspace, create a verified backup using `npm run data:backup` while Testigo is stopped. Then set a unique, randomly generated setup token (at least 32 characters) and start the **bundled** app:
 
 PowerShell:
 

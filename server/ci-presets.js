@@ -11,7 +11,7 @@ function workflow({demo,planId,bindings=[]}){
     "    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
     '    runs-on: '+(demo?'ubuntu-latest':'[self-hosted, testigo-qa]'),
     '    timeout-minutes: 25','    steps:','      - uses: actions/checkout@v4','        with:','          persist-credentials: false',
-    '      - uses: actions/setup-node@v4','        with:',"          node-version: '24'",'      - run: npm install'
+    '      - uses: actions/setup-node@v4','        with:',"          node-version: '24'",'      - run: npm ci'
   ];
   if(!demo)lines.push('      # Install browser support; provision OS dependencies on the isolated runner first.','      - run: npx playwright install chromium','      # The authorized application must already be running at the pinned loopback origin.');
   lines.push('      - name: Execute QA plan','        run: npm run test:plan -- --'+(demo?'demo':'authorized')+' --manifest '+manifest+' --out '+out);

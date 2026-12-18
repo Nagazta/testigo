@@ -1,6 +1,6 @@
 {
   "name": "testigo",
-  "version": "0.10.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -14,7 +14,12 @@
     "test:browser": "node --test test/browser.e2e.js",
     "setup:browsers": "playwright install chromium",
     "test:plan": "node scripts/run-plan.js",
-    "test:mock": "node --test test/mock.e2e.js"
+    "test:mock": "node --test test/mock.e2e.js",
+    "data:backup": "node scripts/data.js backup",
+    "data:verify": "node scripts/data.js verify",
+    "data:restore": "node scripts/data.js restore",
+    "test:cross-browser": "node --test test/cross-browser.e2e.js",
+    "test:performance": "node scripts/performance-check.js"
   },
   "dependencies": {
     "playwright": "1.66.0",
@@ -23,5 +28,6 @@
   },
   "devDependencies": {
     "vite": "7.3.8"
-  }
+  },
+  "license": "MIT"
 }

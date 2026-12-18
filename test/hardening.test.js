@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,symlink,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {once} from 'node:events';
+import {createApp} from '../server/index.js';
+import {openStore} from '../server/store.js';
+test('HTTP guard denies cross-site API reads and missing or malformed static assets',async t=>{
+  const store=openStore(':memory:'),dist=await mkdtemp(join(tmpdir(),'testigo-http-'));
+  await writeFile(join(dist,'index.html'),'<h1>Testigo</h1>');
+  const app=createApp({store,dist});app.listen(0,'127.0.0.1');await once(app,'listening');
+  t.after(async()=>{await new Promise(resolve=>app.close(resolve));store.db.close();await rm(dist,{recursive:true,force:true});});
+  const base='http://127.0.0.1:'+app.address().port;
+  assert.equal((await fetch(base+'/api/projects',{headers:{'sec-fetch-site':'cross-site'}})).status,403);
+  assert.equal((await fetch(base+'/api/projects',{headers:{origin:'https://example.invalid'}})).status,403);
+  assert.equal((await fetch(base+'/missing.js')).status,404);
+  assert.equal((await fetch(base+'/%ZZ')).status,400);
+  const home=await fetch(base);assert.equal(home.status,200);
+  assert.equal(home.headers.get('permissions-policy'),'camera=(), microphone=(), geolocation=()');
+  assert.equal(home.headers.get('cross-origin-resource-policy'),'same-origin');
+  assert.equal((await fetch(base+'/api/projects')).status,200);
+});
+test('static files cannot escape the built UI via a symlink',{skip:process.platform==='win32'?'Symlink creation may require developer mode on Windows':false},async t=>{
+  const store=openStore(':memory:'),root=await mkdtemp(join(tmpdir(),'testigo-static-'));
+  const {mkdir}=await import('node:fs/promises');const dist=join(root,'dist');await mkdir(dist);
+  await writeFile(join(root,'outside.html'),'synthetic secret');
+  await symlink(join(root,'outside.html'),join(dist,'escaped.html'));
+  const app=createApp({store,dist});app.listen(0,'127.0.0.1');await once(app,'listening');
+  t.after(async()=>{await new Promise(resolve=>app.close(resolve));store.db.close();await rm(root,{recursive:true,force:true});});
+  const result=await fetch('http://127.0.0.1:'+app.address().port+'/escaped.html');
+  assert.equal(result.status,403);assert.ok(!(await result.text()).includes('synthetic secret'));
+});
