@@ -33,5 +33,5 @@ QA server, SQLite database or local evidence. The public project URL is:
 https://nagazta.github.io/testigo/
 
 In the repository's **Settings > Pages**, the publishing source must be set to
-**GitHub Actions**. GitHub release and documentation links require repository
-access while the repository is private.
+**GitHub Actions**. The public repository provides access to the source,
+releases and documentation linked from the homepage.
