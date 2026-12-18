@@ -10,20 +10,24 @@ import {parseManualCases,exportCases} from './csv.js';
 import {projectInsights} from './insights.js';
 import {generateData,generateDrafts} from './test-data.js';
 import {renderReport,renderPdf} from './report.js';
+import {createTeam} from './team.js';
 import {event,requirements,saveRequirement,createPlan,getPlan,planRunContext,planManifest,issueUrl} from './planning.js';
 const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.zip':'application/zip'};
 const now=()=>new Date().toISOString();
+const bodies=new WeakMap();
 async function body(req){
+  if(bodies.has(req))return bodies.get(req);
   requireValue(req.headers['content-type']?.split(';')[0]==='application/json','Send application/json.',415);
   const chunks=[];let size=0;
   for await(const chunk of req){size+=chunk.length;requireValue(size<=64000,'Request body too large.',413);chunks.push(chunk);}
-  try{const data=JSON.parse(Buffer.concat(chunks).toString());requireValue(data&&typeof data==='object'&&!Array.isArray(data),'Expected an object.');return data;}catch{throw new HttpError(400,'Invalid JSON object.');}
+  try{const data=JSON.parse(Buffer.concat(chunks).toString());requireValue(data&&typeof data==='object'&&!Array.isArray(data),'Expected an object.');bodies.set(req,data);return data;}catch{throw new HttpError(400,'Invalid JSON object.');}
 }
 function json(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));}
-export function createApp({store=openStore(),runnerOptions={},recorderOptions={},dist='dist',port=4317}={}){
+export function createApp({store=openStore(),runnerOptions={},recorderOptions={},dist='dist',port=4317,teamMode=process.env.TESTIGO_TEAM_MODE==='1',setupToken=process.env.TESTIGO_SETUP_TOKEN}={}){
+  const team=createTeam(store,{enabled:teamMode,setupToken});
   const runner=createRunner(store,runnerOptions);
   const recorder=createRecorder(recorderOptions);
-  const exists=(table,raw)=>{const row=store.get(`SELECT * FROM ${table} WHERE id=?`,id(raw));requireValue(row,'Record not found.',404);return row;};
+
   const asCase=(b)=>{const kind=choice(b.kind,TEST_KINDS,'test kind');return [str(b.title,'Title',{max:160}),str(b.suite||'General','Suite',{max:100}),choice(b.priority,['low','medium','high','critical'],'priority'),kind,str(b.steps,'Steps'),str(b.expected,'Expected result'),JSON.stringify(automation(kind,b.automation))];};
   const server=createServer(async(req,res)=>{
     res.setHeader('x-content-type-options','nosniff');
@@ -45,51 +49,114 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         try{const content=await readFile(file);res.writeHead(200,{'content-type':mime[extname(file)]||'application/octet-stream','cache-control':'no-cache'});res.end(m==='HEAD'?undefined:content);}catch{throw new HttpError(404,'Build the UI first: npm run build.');}
         return;
       }
-      if(m==='GET'&&p==='/api/projects')return json(res,200,store.all('SELECT * FROM projects ORDER BY id'));
+      // Parse mutations before authorization so a slow request cannot retain a stale membership.
+      const mutation=!['GET','HEAD'].includes(m);
+      if(team.mode&&mutation)await body(req);
+      const actor=team.session(req);
+      if(m==='GET'&&p==='/api/session')return json(res,200,{mode:team.mode?'team':'local',setup:team.mode&&!team.hasOwner(),user:actor?team.safeUser(actor):null});
+      if(m==='POST'&&p==='/api/session/setup')return json(res,201,{user:team.setup(req,res,await body(req))});
+      if(m==='POST'&&p==='/api/session/login')return json(res,200,{user:team.login(req,res,await body(req))});
+      if(team.mode)requireValue(actor,'Sign in to continue.',401);
+      if(m==='POST'&&p==='/api/session/logout'){team.logout(req,res);team.audit(actor,null,'signed_out','workspace');return json(res,200,{ok:true});}
+      if(m==='POST'&&p==='/api/session/password'){requireValue(team.mode,'Team mode is disabled.',409);return json(res,200,{user:team.changePassword(req,res,actor,await body(req))});}
+      if(team.mode)requireValue(!actor.must_change,'Change your temporary password before continuing.',403);
+
+      const rawExists=(table,raw)=>{const row=store.get(`SELECT * FROM ${table} WHERE id=?`,id(raw));requireValue(row,'Record not found.',404);return row;};
+      const projectOf=(table,row)=>table==='projects'?row.id:table==='runs'?rawExists('cases',row.case_id).project_id:row.project_id;
+      const exists=(table,raw)=>{const row=rawExists(table,raw);if(team.mode)team.access(actor,projectOf(table,row));return row;};
+      let projectScope=null,projectRole='owner';
+      const scoped=p.match(/^\/api\/(projects|cases|runs|bugs)\/(\d+)(?:\/|$)/);
+      if(scoped){
+        projectScope=projectOf(scoped[1],exists(scoped[1],scoped[2]));
+        projectRole=team.access(actor,projectScope);
+      }
+      // Every project mutation is denied unless explicitly permitted for the current role.
+      if(team.mode&&mutation&&projectScope!==null){
+        let allowed=['owner'];
+        if(/^\/api\/projects\/\d+\/(cases(?:\/import)?|requirements(?:\/\d+)?|plans)$/.test(p)||/^\/api\/cases\/\d+(?:\/versions)?$/.test(p))allowed=['owner','lead'];
+        if(/^\/api\/projects\/\d+\/bugs$/.test(p)||/^\/api\/bugs\/\d+(?:\/issue)?$/.test(p))allowed=['owner','lead','tester'];
+        if(/^\/api\/cases\/\d+\/runs$/.test(p)&&rawExists('cases',scoped[2]).kind==='manual')allowed=['owner','lead','tester'];
+        if(/^\/api\/projects\/\d+\/assignments\/\d+$/.test(p))allowed=['owner','lead'];
+        team.access(actor,projectScope,allowed);
+      }
+      if(team.mode&&scoped&&/\/recorder(?:\/|$)/.test(p))team.access(actor,projectScope,['owner']);
+      // Log completed API mutations with actor and resource, never request contents.
+      const respond=(status,result)=>{
+        if(team.mode&&mutation&&status>=200&&status<300){
+          const scope=p==='/api/projects'?result.id:projectScope;
+          team.audit(actor,scope,m,p+(result.id?':'+result.id:''));
+        }
+        return json(res,status,result);
+      };
+      if(m==='GET'&&p==='/api/projects')return respond(200,team.listProjects(actor));
+      if(p.startsWith('/api/team/')){
+        requireValue(team.mode,'Team mode is disabled.',409);team.mustOwner(actor);
+        if(m==='GET'&&p==='/api/team/users')return respond(200,team.users());
+        if(m==='GET'&&p==='/api/team/audit')return respond(200,team.events(null));
+        if(m==='POST'&&p==='/api/team/users')return respond(201,{id:team.addUser(await body(req))});
+        const account=p.match(/^\/api\/team\/users\/(\d+)\/(active|password)$/);
+        if(m==='PATCH'&&account){const b=await body(req),uid=id(account[1]);if(account[2]==='active')team.setActive(uid,b.active);else team.resetPassword(uid,b.password);return respond(200,{id:uid});}
+      }
+      if(m==='GET'&&/^\/api\/projects\/\d+\/team$/.test(p)){
+        requireValue(team.mode,'Team mode is disabled.',409);
+        return respond(200,{role:projectRole,members:team.listMembers(projectScope),assignments:team.assignments(projectScope),events:['owner','lead'].includes(projectRole)?team.events(projectScope):[]});
+      }
+      let teamMatch;
+      if(m==='PUT'&&(teamMatch=p.match(/^\/api\/projects\/(\d+)\/members\/(\d+)$/))){
+        requireValue(team.mode,'Team mode is disabled.',409);team.mustOwner(actor);
+        team.member(projectScope,id(teamMatch[2]),(await body(req)).role);
+        return respond(200,{id:id(teamMatch[2])});
+      }
+      if(m==='PUT'&&(teamMatch=p.match(/^\/api\/projects\/(\d+)\/assignments\/(\d+)$/))){
+        requireValue(team.mode,'Team mode is disabled.',409);
+        team.assign(projectScope,id(teamMatch[2]),(await body(req)).user_id,actor);
+        return respond(200,{id:id(teamMatch[2])});
+      }
       if(m==='POST'&&p==='/api/projects'){
+        if(team.mode)team.mustOwner(actor);
         const b=await body(req),name=str(b.name,'Name',{max:100}),description=str(b.description??'','Description',{empty:true});
         requireValue(!store.get('SELECT id FROM projects WHERE name=?',name),'Project name already exists.',409);
-        return json(res,201,{id:store.insert('INSERT INTO projects(name,description) VALUES(?,?)',name,description)});
+        return respond(201,{id:store.insert('INSERT INTO projects(name,description) VALUES(?,?)',name,description)});
       }
       let match;
       if((match=p.match(/^\/api\/projects\/(\d+)\/planning$/))&&m==='GET'){
         const project=exists('projects',match[1]);
-        return json(res,200,{requirements:requirements(store,project.id),plans:store.all('SELECT * FROM test_plans WHERE project_id=? ORDER BY id DESC',project.id),events:store.all('SELECT * FROM planning_events WHERE project_id=? ORDER BY id DESC LIMIT 100',project.id)});
+        return respond(200,{requirements:requirements(store,project.id),plans:store.all('SELECT * FROM test_plans WHERE project_id=? ORDER BY id DESC',project.id),events:store.all('SELECT * FROM planning_events WHERE project_id=? ORDER BY id DESC LIMIT 100',project.id)});
       }
       if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/requirements$/))){
-        const project=exists('projects',match[1]);return json(res,201,{id:saveRequirement(store,project.id,await body(req))});
+        const project=exists('projects',match[1]);return respond(201,{id:saveRequirement(store,project.id,await body(req))});
       }
       if(m==='PUT'&&(match=p.match(/^\/api\/projects\/(\d+)\/requirements\/(\d+)$/))){
-        const project=exists('projects',match[1]);return json(res,200,{id:saveRequirement(store,project.id,await body(req),id(match[2]))});
+        const project=exists('projects',match[1]);return respond(200,{id:saveRequirement(store,project.id,await body(req),id(match[2]))});
       }
       if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/plans$/))){
-        const project=exists('projects',match[1]);return json(res,201,{id:createPlan(store,project.id,await body(req),actualPort)});
+        const project=exists('projects',match[1]);return respond(201,{id:createPlan(store,project.id,await body(req),actualPort)});
       }
       if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/plans\/(\d+)(\/manifest)?$/))){
         const project=exists('projects',match[1]),planId=id(match[2]);
         if(match[3]){
           const manifest=planManifest(store,project.id,planId);
           res.setHeader('content-disposition',`attachment; filename="testigo-plan-${planId}.json"`);
-          return json(res,200,manifest);
+          return respond(200,manifest);
         }
-        return json(res,200,getPlan(store,project.id,planId));
+        return respond(200,getPlan(store,project.id,planId));
       }
       if(m==='PATCH'&&(match=p.match(/^\/api\/bugs\/(\d+)\/issue$/))){
         const bug=exists('bugs',match[1]),b=await body(req),url=issueUrl(b.issue_url);
         store.transaction(()=>{store.run('UPDATE bugs SET issue_url=? WHERE id=?',url,bug.id);event(store,bug.project_id,url?'issue_linked':'issue_unlinked',bug.id);});
-        return json(res,200,{id:bug.id,issue_url:url});
+        return respond(200,{id:bug.id,issue_url:url});
       }
-      if(m==='POST'&&p==='/api/tools/data')return json(res,200,{rows:generateData(await body(req))});
-      if(m==='POST'&&p==='/api/tools/drafts')return json(res,200,{drafts:generateDrafts(await body(req))});
+      if(m==='POST'&&p==='/api/tools/data')return respond(200,{rows:generateData(await body(req))});
+      if(m==='POST'&&p==='/api/tools/drafts')return respond(200,{drafts:generateDrafts(await body(req))});
       if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/runs\/(\d+)$/))){
         const project=exists('projects',match[1]),runId=id(match[2]);
-        const r=store.get('SELECT runs.*,cases.title,cases.kind,cases.revision,environments.name AS environment FROM runs JOIN cases ON cases.id=runs.case_id LEFT JOIN environments ON environments.id=runs.environment_id WHERE runs.id=? AND cases.project_id=?',runId,project.id);
+        const r=store.get('SELECT runs.*,cases.title,cases.kind,cases.revision,environments.name AS environment,(SELECT display_name FROM users WHERE id=runs.actor_id) AS actor_name FROM runs JOIN cases ON cases.id=runs.case_id LEFT JOIN environments ON environments.id=runs.environment_id WHERE runs.id=? AND cases.project_id=?',runId,project.id);
         requireValue(r,'Run not found in project.',404);
-        return json(res,200,{...r,logs:JSON.parse(r.logs),metrics:r.metrics?JSON.parse(r.metrics):null});
+        return respond(200,{...r,logs:JSON.parse(r.logs),metrics:r.metrics?JSON.parse(r.metrics):null});
       }
       if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/insights$/))){
         const project=exists('projects',match[1]);
-        return json(res,200,projectInsights(store,project.id));
+        return respond(200,projectInsights(store,project.id));
       }
       if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/report\.(html|pdf)$/))){
         const project=exists('projects',match[1]),format=match[2];
@@ -100,28 +167,28 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
       }
       if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)$/))){
         const project=exists('projects',match[1]);
-        return json(res,200,{project,environments:store.all('SELECT * FROM environments WHERE project_id=? ORDER BY id',project.id),cases:store.all('SELECT cases.*, (SELECT status FROM runs WHERE case_id=cases.id ORDER BY id DESC LIMIT 1) AS latest_status, EXISTS(SELECT 1 FROM runs WHERE case_id=cases.id) AS has_runs, EXISTS(SELECT 1 FROM plan_cases WHERE case_id=cases.id) AS is_planned FROM cases WHERE project_id=? ORDER BY id DESC',project.id).map(c=>({...c,automation:c.automation?JSON.parse(c.automation):null})),runs:store.all('SELECT runs.*,cases.title,cases.kind,cases.revision,environments.name AS environment FROM runs JOIN cases ON cases.id=runs.case_id LEFT JOIN environments ON environments.id=runs.environment_id WHERE cases.project_id=? ORDER BY runs.id DESC LIMIT 200',project.id).map(r=>({...r,logs:JSON.parse(r.logs),metrics:r.metrics?JSON.parse(r.metrics):null})),bugs:store.all('SELECT * FROM bugs WHERE project_id=? ORDER BY id DESC',project.id)});
+        return respond(200,{project:{...project,role:projectRole},environments:store.all('SELECT * FROM environments WHERE project_id=? ORDER BY id',project.id),cases:store.all('SELECT cases.*, (SELECT users.display_name FROM assignments JOIN users ON users.id=assignments.user_id WHERE assignments.case_id=cases.id) AS assignee, (SELECT status FROM runs WHERE case_id=cases.id ORDER BY id DESC LIMIT 1) AS latest_status, EXISTS(SELECT 1 FROM runs WHERE case_id=cases.id) AS has_runs, EXISTS(SELECT 1 FROM plan_cases WHERE case_id=cases.id) AS is_planned FROM cases WHERE project_id=? ORDER BY id DESC',project.id).map(c=>({...c,automation:c.automation?JSON.parse(c.automation):null})),runs:store.all('SELECT runs.*,cases.title,cases.kind,cases.revision,environments.name AS environment,(SELECT display_name FROM users WHERE id=runs.actor_id) AS actor_name FROM runs JOIN cases ON cases.id=runs.case_id LEFT JOIN environments ON environments.id=runs.environment_id WHERE cases.project_id=? ORDER BY runs.id DESC LIMIT 200',project.id).map(r=>({...r,logs:JSON.parse(r.logs),metrics:r.metrics?JSON.parse(r.metrics):null})),bugs:store.all('SELECT * FROM bugs WHERE project_id=? ORDER BY id DESC',project.id)});
       }
       if((match=p.match(/^\/api\/projects\/(\d+)\/recorder$/))){
         const project=exists('projects',match[1]);
-        if(m==='GET')return json(res,200,{recording:recorder.current(project.id)});
+        if(m==='GET')return respond(200,{recording:recorder.current(project.id)});
         if(m==='POST'){
           const b=await body(req),env=exists('environments',b.environment_id);
           requireValue(env.project_id===project.id&&env.authorized===1,'Environment is not authorized for this project.',403);
           requireValue(b.authorized===true,'Confirm the target for this recording.');
           requireValue(Number(new URL(localOrigin(env.origin)).port)!==actualPort,'The Testigo control server is not an allowed target.',403);
-          return json(res,202,{recording:recorder.start({projectId:project.id,environmentId:env.id,origin:env.origin,path:str(b.path,'Start path',{max:1000})})});
+          return respond(202,{recording:recorder.start({projectId:project.id,environmentId:env.id,origin:env.origin,path:str(b.path,'Start path',{max:1000})})});
         }
       }
       if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/recorder\/([a-f0-9-]{36})\/stop$/))){
         const project=exists('projects',match[1]);await body(req);
-        return json(res,200,{recording:recorder.stop(project.id,match[2])});
+        return respond(200,{recording:recorder.stop(project.id,match[2])});
       }
       if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/environments$/))){
         const project=exists('projects',match[1]),b=await body(req),name=str(b.name,'Name',{max:100}),origin=localOrigin(b.origin);
         requireValue(b.authorized===true,'Confirm you are authorized to test this local application.');
         requireValue(!store.get('SELECT id FROM environments WHERE project_id=? AND name=?',project.id,name),'Environment name already exists.',409);
-        return json(res,201,{id:store.insert('INSERT INTO environments(project_id,name,origin,authorized) VALUES(?,?,?,1)',project.id,name,origin)});
+        return respond(201,{id:store.insert('INSERT INTO environments(project_id,name,origin,authorized) VALUES(?,?,?,1)',project.id,name,origin)});
       }
       if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/cases\.csv$/))){
         const project=exists('projects',match[1]);
@@ -135,18 +202,18 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
           try{return asCase(row);}catch(error){throw new HttpError(400,`CSV case ${index+1}: ${error.message}`);}
         });
         const ids=store.transaction(()=>rows.map(row=>store.insert('INSERT INTO cases(project_id,title,suite,priority,kind,steps,expected,automation) VALUES(?,?,?,?,?,?,?,?)',project.id,...row)));
-        return json(res,201,{imported:ids.length,ids});
+        return respond(201,{imported:ids.length,ids});
       }
       if(m==='POST'&&(match=p.match(/^\/api\/projects\/(\d+)\/cases$/))){
         const project=exists('projects',match[1]),b=await body(req);
-        return json(res,201,{id:store.insert('INSERT INTO cases(project_id,title,suite,priority,kind,steps,expected,automation) VALUES(?,?,?,?,?,?,?,?)',project.id,...asCase(b))});
+        return respond(201,{id:store.insert('INSERT INTO cases(project_id,title,suite,priority,kind,steps,expected,automation) VALUES(?,?,?,?,?,?,?,?)',project.id,...asCase(b))});
       }
       if(m==='PUT'&&(match=p.match(/^\/api\/cases\/(\d+)$/))){
         const b=await body(req),c=exists('cases',match[1]);
         // Preserve revisions and historical execution evidence.
         requireValue(!c.superseded_by&&!store.get('SELECT id FROM runs WHERE case_id=?',c.id)&&!store.get('SELECT plan_id FROM plan_cases WHERE case_id=?',c.id),'Executed, planned or superseded cases are immutable; create a new revision.',409);
         store.run('UPDATE cases SET title=?,suite=?,priority=?,kind=?,steps=?,expected=?,automation=? WHERE id=?',...asCase(b),c.id);
-        return json(res,200,{id:c.id});
+        return respond(200,{id:c.id});
       }
       if(m==='POST'&&(match=p.match(/^\/api\/cases\/(\d+)\/versions$/))){
         const c=exists('cases',match[1]),b=await body(req),fields=asCase(b);
@@ -155,9 +222,10 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
           requireValue(!current.superseded_by,'Create a revision from the latest version only.',409);
           const next=store.insert('INSERT INTO cases(project_id,title,suite,priority,kind,steps,expected,automation,root_id,revision) VALUES(?,?,?,?,?,?,?,?,?,?)',current.project_id,...fields,current.root_id||current.id,current.revision+1);
           store.run('UPDATE cases SET superseded_by=? WHERE id=?',next,current.id);
+          store.run('UPDATE assignments SET case_id=? WHERE case_id=?',next,current.id);
           return next;
         });
-        return json(res,201,{id:newId,revision:c.revision+1});
+        return respond(201,{id:newId,revision:c.revision+1});
       }
       if(m==='POST'&&(match=p.match(/^\/api\/cases\/(\d+)\/runs$/))){
         const b=await body(req),c=exists('cases',match[1]);
@@ -166,8 +234,8 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         if(plan)requireValue(!store.get("SELECT id FROM runs WHERE plan_id=? AND case_id=? AND status IN ('queued','running')",plan.id,c.id),'This planned execution is already active.',409);
         if(c.kind==='manual'){
           const result=choice(b.status,statuses,'status'),notes=str(b.notes??'','Notes',{empty:result!=='failed'});
-          const runId=store.insert('INSERT INTO runs(case_id,status,started_at,finished_at,notes,plan_id) VALUES(?,?,?,?,?,?)',c.id,result,now(),now(),notes,plan?.id??null);
-          return json(res,201,{id:runId});
+          const runId=store.insert('INSERT INTO runs(case_id,status,started_at,finished_at,notes,plan_id,actor_id) VALUES(?,?,?,?,?,?,?)',c.id,result,now(),now(),notes,plan?.id??null,actor?.id??null);
+          return respond(201,{id:runId});
         }
         requireValue(b.authorized===true,'Confirm the target for this run.');
         let env=null;
@@ -181,10 +249,10 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         }
         automation(c.kind,JSON.parse(c.automation));
         requireValue(store.get("SELECT count(*) AS n FROM runs WHERE status IN ('queued','running')").n<20,'Execution queue is full.',409);
-        return json(res,202,{id:runner.enqueue(c,env,plan?.id??null)});
+        return respond(202,{id:runner.enqueue(c,env,plan?.id??null,actor?.id??null)});
       }
       if(m==='POST'&&(match=p.match(/^\/api\/runs\/(\d+)\/cancel$/))){
-        await body(req);requireValue(runner.cancel(id(match[1])),'Run is not active.',409);return json(res,200,{ok:true});
+        await body(req);requireValue(runner.cancel(id(match[1])),'Run is not active.',409);return respond(200,{ok:true});
       }
       if(m==='GET'&&(match=p.match(/^\/api\/runs\/(\d+)\/evidence\/(screenshot|trace)$/))){
         const run=exists('runs',match[1]);const ext=match[2]==='screenshot'?'png':'zip';
@@ -196,10 +264,10 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         let runId=null;
         if(b.run_id){const r=exists('runs',b.run_id),c=exists('cases',r.case_id);requireValue(c.project_id===project.id,'Run belongs to another project.',403);runId=r.id;}
         const bugId=store.insert('INSERT INTO bugs(project_id,run_id,title,severity,expected,actual,steps,created_at) VALUES(?,?,?,?,?,?,?,?)',project.id,runId,str(b.title,'Title',{max:160}),choice(b.severity,['low','medium','high','critical'],'severity'),str(b.expected,'Expected result'),str(b.actual,'Actual result'),str(b.steps,'Steps'),now());
-        return json(res,201,{id:bugId});
+        return respond(201,{id:bugId});
       }
       if(m==='PATCH'&&(match=p.match(/^\/api\/bugs\/(\d+)$/))){
-        const bug=exists('bugs',match[1]),b=await body(req);store.run('UPDATE bugs SET status=? WHERE id=?',choice(b.status,['open','in_progress','resolved','closed'],'status'),bug.id);return json(res,200,{id:bug.id});
+        const bug=exists('bugs',match[1]),b=await body(req);store.run('UPDATE bugs SET status=? WHERE id=?',choice(b.status,['open','in_progress','resolved','closed'],'status'),bug.id);return respond(200,{id:bug.id});
       }
       throw new HttpError(404,'Endpoint not found.');
     }catch(error){if(!res.headersSent){if(!error.status)console.error(error);json(res,error.status||500,{error:error.status?error.message:'Unexpected local server error.'});}else res.end();}

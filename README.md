@@ -1,6 +1,6 @@
 # Testigo
 
-**Evidence before assumptions.** A local-first software quality engineering workspace for individual QA testers and developers. Testigo is Filipino for a witness: quality claims should be backed by repeatable tests and evidence.
+**Evidence before assumptions.** A local-first software quality engineering workspace for QA testers, developers and small local teams. Testigo is Filipino for a witness: quality claims should be backed by repeatable tests and evidence.
 
 ## Start locally (Windows, macOS or Linux)
 
@@ -23,7 +23,7 @@ npm start
 
 Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API testing; browser tests will report a failure with instructions if Chromium is missing.
 
-## What's in v0.5.0
+## What's in v0.6.0
 
 - Separate project workspaces and authorized local environments.
 - Manual test cases, grouped by suite; priority, steps, expected results and recorded outcomes.
@@ -42,8 +42,50 @@ Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API 
 - Release test plans pin exact case revisions and intended environment, with plan-specific results and requirement coverage.
 - Release readiness review signals for coverage gaps, outdated cases, failed/unexecuted cases and unresolved high/critical defects.
 - Headless CI plan manifest execution with JSON and JUnit reports, and GitHub issue draft/link handoff.
+- Optional authenticated team mode with an owner, per-project lead/tester/viewer roles, account management, test assignments, run attribution and local audit history.
 - Persistent SQLite database under `data/`; no mandatory AI, cloud service or credentials.
 - Included demo test cases with **no** fabricated execution history.
+
+## Authenticated team mode (optional)
+
+Testigo starts in the familiar single-user local mode by default. To enable the authenticated workspace, back up the `data/` directory while Testigo is stopped. Then set a unique, randomly generated setup token (at least 32 characters) and start the **bundled** app:
+
+PowerShell:
+
+```powershell
+npm run build
+$env:TESTIGO_TEAM_MODE = "1"
+$env:TESTIGO_SETUP_TOKEN = (node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")
+$env:TESTIGO_SETUP_TOKEN
+npm start
+```
+
+Bash:
+
+```bash
+npm run build
+export TESTIGO_TEAM_MODE=1
+export TESTIGO_SETUP_TOKEN="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
+printf '%s\n' "$TESTIGO_SETUP_TOKEN"
+npm start
+```
+
+Visit http://127.0.0.1:4317 and create the first owner with the generated token and a unique password of at least 12 characters. Do not share or commit the token. Once the owner is created, the token is no longer accepted; after stopping the server, remove the setup token from your shell environment. The database remembers team mode across restarts, even if the environment flag is removed. To try it without changing your existing data, use a separate development copy and database directory.
+
+The owner uses **Team** to create accounts with temporary passwords, grant or revoke membership, disable accounts or reset passwords. New users must replace their temporary password at first sign-in. A reset, password change or account disable revokes existing sessions. Session cookies are HttpOnly/SameSite Strict and expire after 12 hours; credentials and session tokens are stored as hashes, not plaintext. Login attempts are throttled within one server process.
+
+| Capability | Owner | Lead | Tester | Viewer |
+| --- | --- | --- | --- | --- |
+| Read authorized project, exports and evidence | Yes | Yes | Yes | Yes |
+| Record manual results; report/update bugs | Yes | Yes | Yes | No |
+| Author cases, requirements, plans; assign cases | Yes | Yes | No | No |
+| Configure local targets, run automation/recorder, cancel runs | Yes | No | No | No |
+| Manage accounts, projects and access | Yes | No | No | No |
+| Read project audit history | Yes | Yes | No | No |
+
+The owner can see all projects; other accounts receive only explicit project memberships. Assignments are workload tracking, not exclusive execution permissions; they carry over to new revisions and are cleared when a member loses eligibility. The case list shows the assignee, and new runs record the user who initiated them. Local pre-team runs retain their original evidence without invented identities.
+
+Team mode remains a **single-machine, trusted-local prototype**, not a hosted collaboration service. Do not expose it to the internet, public tunnels or an untrusted network. Only the owner can execute automation against the machine's local targets; review authored cases before running. The audit history records successful authenticated API changes and selected account/session events, not a tamper-proof or transactional forensic trail; users with direct database/filesystem access can alter data. No password recovery email, MFA, TLS reverse proxy configuration, PostgreSQL, remote worker isolation, or live synchronization is included. Treat test data, exports and evidence as sensitive.
 
 ## Try it
 
@@ -105,7 +147,7 @@ npm run test:plan -- --demo --manifest examples/demo-plan.json --out data/ci-dem
 
 The CLI creates a unique report directory with JSON and JUnit XML, and browser evidence when relevant. Install Chromium before executing browser manifests. It exits 0 only when all automated cases pass, 1 for a failed/interrupted execution, or 2 for invalid configuration. The CI report is standalone evidence, not automatically imported back into the desktop plan. GitHub Actions runs the checked-in synthetic demo and uploads its JSON/JUnit evidence for seven days.
 
-Open a bug to copy its Markdown draft for manual GitHub issue creation; review and redact it first. Paste a valid existing GitHub issue URL to link it locally. Testigo does not send issue contents, create remote issues or synchronize statuses automatically. The local planning activity log captures plan/requirement/issue-link changes only; there is no authenticated user identity or tamper-resistant audit trail.
+Open a bug to copy its Markdown draft for manual GitHub issue creation; review and redact it first. Paste a valid existing GitHub issue URL to link it locally. Testigo does not send issue contents, create remote issues or synchronize statuses automatically. The local planning activity log captures plan/requirement/issue-link changes only; this legacy log does not contain actor identities. In team mode, the separate Team audit history records authenticated API changes, but is not tamper-resistant.
 
 ## Automation format
 
@@ -134,13 +176,15 @@ npm run build
 npm run test:browser
 ```
 
-The last command requires installed Chromium. Core tests cover target validation, SQLite durability, real HTTP assertions, API/workspace workflows and cancellation. Core tests cover database upgrades, immutable executed revisions, atomic CSV import, spreadsheet formula protection, real concurrent HTTP requests, JSON assertions, latency limits and disposable race fixture cleanup. Core tests additionally cover recorder state, limits, sanitization, explicit authorization, and redirect policy. The separate browser tests cover the real Chromium runner, recorder capture, visual editor, and application UI workflows.
+The last command requires installed Chromium. Core tests cover target validation, SQLite durability, real HTTP assertions, API/workspace workflows and cancellation. Core tests cover database upgrades, immutable executed revisions, atomic CSV import, spreadsheet formula protection, real concurrent HTTP requests, JSON assertions, latency limits and disposable race fixture cleanup. Core tests additionally cover recorder state, limits, sanitization, explicit authorization, and redirect policy. The separate browser tests cover the real Chromium runner, recorder capture, visual editor, and application UI workflows, including owner setup, membership, assignments, first-login password changes and tester attribution. Team API tests cover session expiry, revocation, cross-project access denial, role restrictions, and downgrade prevention.
 
 ## Architecture
 
 - `src/` — React dashboard and responsive CSS.
 - `server/index.js` — local HTTP API and static production server.
 - `server/store.js` — SQLite schema and demo seed.
+- `server/team.js` — optional local authentication, memberships, assignments and audit history.
+- `src/team.jsx` — sign-in/setup and team workspace UI.
 - `src/automation.jsx` — visual authoring and recorder workspace.
 - `server/recorder.js` — local ephemeral recording session and capture.
 - `server/browser-safety.js` — shared browser request policy.
@@ -152,6 +196,6 @@ The last command requires installed Chromium. Core tests cover target validation
 - `test/` — automated tests.
 - `docs/roadmap.md` — development priorities.
 
-This is a single-user, trusted-local development release. Keep the service bound to loopback; do not expose it publicly. A future multi-user edition needs authentication, stronger process/network isolation, permissions, migration tooling and encrypted secret storage. Keep personal and employer-proprietary data out of your development repository.
+This is a trusted-local development release with optional local accounts. Keep the service bound to loopback; do not expose it publicly. A future hosted edition needs stronger process/network isolation, database migration tooling, secure transport, operational access controls and encrypted secret storage. Keep personal and employer-proprietary data out of your development repository.
 
 The brand name is a working choice, not a verified trademark. No license has been selected yet.
