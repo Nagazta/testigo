@@ -250,3 +250,11 @@ dialog::backdrop { background: #07130f9e; }
 .evidence-confirm{margin:12px 18px;padding:12px;display:grid;gap:10px;background:var(--subtle);border:1px solid var(--line);border-radius:6px;min-width:0}.evidence-confirm>.table-wrap{max-height:240px}
 .danger-button{background:var(--danger-bg);color:var(--danger-fg);border:1px solid var(--danger-line);min-height:35px;padding:7px 11px;font-weight:650}.danger-button:hover:not(:disabled){border-color:var(--danger-fg)}
 @media(max-width:700px){.evidence-confirm{margin:12px}.evidence-retention{padding:12px}.header-reference .form-grid{grid-template-columns:1fr}}
+
+/* v0.10 integrations and release review */
+.integration-vars{margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.integration-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px 18px}
+.integration-presets>.step-card{padding:14px;display:grid;gap:10px;align-content:start}.integration-presets>.step-card>.secondary{justify-self:start}
+.github-create,.github-sync{display:grid;gap:10px;min-width:0}.github-sync .run-metric strong{font-size:18px}.github-issue-panel .inline-warning{display:grid;gap:9px;overflow-wrap:anywhere}
+.release-review .planning-note>.inline-actions{margin-top:10px}.release-review .planning-note>small{margin-top:7px}
+@media(max-width:700px){.integration-presets{grid-template-columns:1fr;padding:12px}}

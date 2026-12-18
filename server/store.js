@@ -46,6 +46,8 @@ export function openStore(path = 'data/testigo.sqlite') {
       CREATE INDEX IF NOT EXISTS audit_project ON audit_events(project_id,id);
       CREATE TABLE IF NOT EXISTS evidence_deletions(id INTEGER PRIMARY KEY,run_id INTEGER NOT NULL REFERENCES runs(id),kind TEXT NOT NULL CHECK(kind IN ('screenshot','trace')),bytes INTEGER NOT NULL,deleted_at TEXT NOT NULL,actor_id INTEGER REFERENCES users(id));
       CREATE INDEX IF NOT EXISTS evidence_deletions_run ON evidence_deletions(run_id,id);
+      CREATE TABLE IF NOT EXISTS github_integrations(project_id INTEGER PRIMARY KEY REFERENCES projects(id),repository TEXT NOT NULL,credential_ref TEXT NOT NULL,updated_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS github_issue_state(bug_id INTEGER PRIMARY KEY REFERENCES bugs(id),issue_url TEXT,remote_state TEXT,remote_updated_at TEXT,checked_at TEXT,create_attempt TEXT,create_repo TEXT,create_state TEXT);
     `);
     if(!runColumns.has('actor_id'))db.exec('ALTER TABLE runs ADD COLUMN actor_id INTEGER REFERENCES users(id)');
     if(!columns('projects').has('mock_lab'))db.exec('ALTER TABLE projects ADD COLUMN mock_lab INTEGER NOT NULL DEFAULT 0');
@@ -54,6 +56,7 @@ export function openStore(path = 'data/testigo.sqlite') {
       UPDATE test_plans SET manifest_key=lower(hex(randomblob(16))) WHERE manifest_key IS NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS plan_manifest_key ON test_plans(manifest_key);
       CREATE TABLE IF NOT EXISTS ci_imports(id INTEGER PRIMARY KEY,plan_id INTEGER NOT NULL REFERENCES test_plans(id),report_id TEXT NOT NULL,manifest_hash TEXT NOT NULL,generated_at TEXT NOT NULL,imported_at TEXT NOT NULL,actor_id INTEGER REFERENCES users(id),results TEXT NOT NULL,UNIQUE(plan_id,report_id));
+      CREATE INDEX IF NOT EXISTS ci_import_comparison ON ci_imports(plan_id,manifest_hash,generated_at DESC,id DESC);
     `);
     db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');db.close();throw error;}

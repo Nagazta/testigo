@@ -40,7 +40,7 @@
 ## v0.5 — Release planning
 - [x] Requirement traceability and release readiness review signals
 - [x] Standalone headless CI manifest runner and JSON/JUnit reports
-- [x] Manual GitHub issue draft/link handoff; no remote writes
+- [x] Manual GitHub issue draft/link handoff (direct opt-in writes added in v0.10)
 - [x] Planning and issue-link activity history
 - [ ] Direct GitHub integration
 - [x] Validated CI result import as separate evidence (v0.7)
@@ -50,7 +50,7 @@
 - [x] Case assignments across revisions and authenticated execution attribution
 - [x] Local authenticated API activity history (not tamper-proof)
 - [ ] PostgreSQL and migration/export tooling
-- [ ] Direct GitHub issue synchronization
+- [x] Direct GitHub issue synchronization with owner confirmation (v0.10)
 - [x] Validated CI result import as separate evidence (v0.7)
 - [ ] Hosted collaboration, encrypted secrets, TLS, independent workers, and operational threat modeling
 
@@ -61,7 +61,7 @@
 - [x] Atomic batch queueing, manual exclusions and real execution evidence
 - [x] Manifest-bound CLI report import with replay and scope checks; never changes local readiness
 - [x] Automated mock acceptance workflow (including genuine browser checks and defect creation)
-- [ ] External GitHub issue writes, PostgreSQL, encrypted secret storage and hosted execution remain future work
+- [ ] PostgreSQL, encrypted secret storage and hosted execution remain future work
 
 
 ## v0.8 — Professional workspace
@@ -82,9 +82,11 @@
 - [ ] General external mutation workflows, encrypted credential vault, automatic retention policies and cross-browser verification
 
 ## v0.10 — Developer integrations
-- [ ] Opt-in GitHub issue creation and synchronization with explicit scoped credentials
-- [ ] CI/CD execution presets and report import improvements
-- [ ] More regression reporting and release workflow integrations
+- [x] Opt-in repository-bound GitHub issue creation, explicit review, conflict-checked pull/push synchronization and durable ambiguous-creation recovery
+- [x] Manual-dispatch GitHub Actions presets for hosted synthetic demos and isolated self-hosted pinned plans
+- [x] Markdown/JSON release reports; compare exact-manifest unverified CI imports without altering the local gate
+- [x] Mock GitHub transport tests, owner authorization, browser UX and regression acceptance
+- [ ] Background webhook-driven synchronization, live token validation, GitHub workflow installation and hosted runners
 
 ## v1.0 — Stable public release
 - [ ] Installation and upgrade documentation, dependency lockfile, repeatable package

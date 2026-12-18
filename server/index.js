@@ -7,6 +7,8 @@ import {pipeline} from 'node:stream/promises';
 import {projectEvidence,evidenceForRun,openEvidence,deleteRunEvidence,pruneEvidence} from './evidence.js';
 import {createMockFixture,createMockLab} from './mock-lab.js';
 import {ciReports,importCIReport} from './ci-evidence.js';
+import {releaseSummary,releaseMarkdown} from './release-summary.js';
+import {demoPreset,planPreset} from './ci-presets.js';
 import {openStore,statuses} from './store.js';
 import {createRunner} from './runner.js';
 import {createRecorder} from './recorder.js';
@@ -16,6 +18,7 @@ import {projectInsights} from './insights.js';
 import {generateData,generateDrafts} from './test-data.js';
 import {renderReport,renderPdf} from './report.js';
 import {createTeam} from './team.js';
+import {createGithubIntegration} from './github-integration.js';
 import {event,requirements,saveRequirement,createPlan,getPlan,planRunContext,planManifest,issueUrl} from './planning.js';
 const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.zip':'application/zip'};
 const now=()=>new Date().toISOString();
@@ -29,10 +32,11 @@ async function body(req){
   try{const data=JSON.parse(Buffer.concat(chunks).toString());requireValue(data&&typeof data==='object'&&!Array.isArray(data),'Expected an object.');bodies.set(req,data);return data;}catch{throw new HttpError(400,'Invalid JSON object.');}
 }
 function json(res,status,data){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));}
-export function createApp({store=openStore(),runnerOptions={},recorderOptions={},dist='dist',port=4317,teamMode=process.env.TESTIGO_TEAM_MODE==='1',setupToken=process.env.TESTIGO_SETUP_TOKEN,mockOrigins=null}={}){
+export function createApp({store=openStore(),runnerOptions={},recorderOptions={},githubOptions={},dist='dist',port=4317,teamMode=process.env.TESTIGO_TEAM_MODE==='1',setupToken=process.env.TESTIGO_SETUP_TOKEN,mockOrigins=null}={}){
   const team=createTeam(store,{enabled:teamMode,setupToken});
   const runner=createRunner(store,runnerOptions);
   const recorder=createRecorder(recorderOptions);
+  const github=createGithubIntegration(store,githubOptions);
 
   const asCase=(b)=>{const kind=choice(b.kind,TEST_KINDS,'test kind');return [str(b.title,'Title',{max:160}),str(b.suite||'General','Suite',{max:100}),choice(b.priority,['low','medium','high','critical'],'priority'),kind,str(b.steps,'Steps'),str(b.expected,'Expected result'),JSON.stringify(automation(kind,b.automation))];};
   const server=createServer(async(req,res)=>{
@@ -85,7 +89,7 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         if(/^\/api\/projects\/\d+\/assignments\/\d+$/.test(p)||/^\/api\/projects\/\d+\/plans\/\d+\/ci-imports$/.test(p))allowed=['owner','lead'];
         team.access(actor,projectScope,allowed);
       }
-      if(team.mode&&scoped&&/\/recorder(?:\/|$)/.test(p))team.access(actor,projectScope,['owner']);
+      if(team.mode&&scoped&&/\/(?:recorder|github)(?:\/|$)/.test(p))team.access(actor,projectScope,['owner']);
       // Log completed API mutations with actor and resource, never request contents.
       const respond=(status,result)=>{
         if(team.mode&&mutation&&status>=200&&status<300){
@@ -94,6 +98,20 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         }
         return json(res,status,result);
       };
+      if(/^\/api\/projects\/\d+\/github$/.test(p)){
+        if(m==='GET')return respond(200,github.info(projectScope));
+        if(m==='PUT')return respond(200,github.settings(projectScope,await body(req)));
+      }
+      const githubRoute=p.match(/^\/api\/bugs\/(\d+)\/github(?:\/(create|refresh|sync|reset))?$/);
+      if(githubRoute){
+        const bug=exists('bugs',githubRoute[1]);
+        if(m==='GET'&&!githubRoute[2])return respond(200,github.detail(bug.id));
+        if(m==='POST'&&githubRoute[2]){
+          const b=await body(req),method=githubRoute[2];
+          const result=method==='create'?await github.create(bug.id,b):method==='refresh'?await github.refresh(bug.id):method==='sync'?await github.sync(bug.id,b):github.resetCreation(bug.id,b);
+          return respond(method==='create'?201:200,result);
+        }
+      }
       if(m==='GET'&&p==='/api/projects')return respond(200,team.listProjects(actor));
       if(m==='POST'&&p==='/api/mock/labs'){
         if(team.mode)team.mustOwner(actor);
@@ -169,6 +187,18 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         requireValue(b.acknowledged===true,'Confirm that you reviewed this externally generated report.');
         return respond(201,{id:importCIReport(store,project.id,planId,b.report,actor?.id??null)});
       }
+      function attachment(name,type,content){
+        res.writeHead(200,{'content-type':type,'content-disposition':`attachment; filename="${name}"`,'cache-control':'no-store'});res.end(content);
+      }
+      if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/ci-demo\.yml$/))){
+        exists('projects',match[1]);return attachment('testigo-demo.yml','text/yaml; charset=utf-8',demoPreset());
+      }
+      if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/plans\/(\d+)\/(ci-preset\.yml|release\.(?:md|json))$/))){
+        const project=exists('projects',match[1]),planId=id(match[2]),format=match[3];
+        if(format==='ci-preset.yml')return attachment('testigo-plan-'+planId+'.yml','text/yaml; charset=utf-8',planPreset(planId,planManifest(store,project.id,planId)));
+        const report=releaseSummary(store,project.id,planId);
+        return format==='release.md'?attachment('testigo-release-'+planId+'.md','text/markdown; charset=utf-8',releaseMarkdown(report)):attachment('testigo-release-'+planId+'.json','application/json; charset=utf-8',JSON.stringify(report,null,2));
+      }
       if(m==='GET'&&(match=p.match(/^\/api\/projects\/(\d+)\/plans\/(\d+)(\/manifest)?$/))){
         const project=exists('projects',match[1]),planId=id(match[2]);
         if(match[3]){
@@ -176,11 +206,12 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
           res.setHeader('content-disposition',`attachment; filename="testigo-plan-${planId}.json"`);
           return respond(200,manifest);
         }
-        return respond(200,{...getPlan(store,project.id,planId),ciImports:ciReports(store,planId)});
+        const detail=getPlan(store,project.id,planId),reports=ciReports(store,planId);
+        return respond(200,{...detail,ciImports:reports,release:releaseSummary(store,project.id,planId,detail)});
       }
       if(m==='PATCH'&&(match=p.match(/^\/api\/bugs\/(\d+)\/issue$/))){
         const bug=exists('bugs',match[1]),b=await body(req),url=issueUrl(b.issue_url);
-        store.transaction(()=>{store.run('UPDATE bugs SET issue_url=? WHERE id=?',url,bug.id);event(store,bug.project_id,url?'issue_linked':'issue_unlinked',bug.id);});
+        github.manualLink(bug.id,url);
         return respond(200,{id:bug.id,issue_url:url});
       }
       if(m==='POST'&&p==='/api/tools/data')return respond(200,{rows:generateData(await body(req))});
@@ -321,7 +352,7 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         return respond(201,{id:bugId});
       }
       if(m==='PATCH'&&(match=p.match(/^\/api\/bugs\/(\d+)$/))){
-        const bug=exists('bugs',match[1]),b=await body(req);store.run('UPDATE bugs SET status=? WHERE id=?',choice(b.status,['open','in_progress','resolved','closed'],'status'),bug.id);return respond(200,{id:bug.id});
+        const bug=exists('bugs',match[1]),b=await body(req);github.idle(bug.id);store.run('UPDATE bugs SET status=? WHERE id=?',choice(b.status,['open','in_progress','resolved','closed'],'status'),bug.id);return respond(200,{id:bug.id});
       }
       throw new HttpError(404,'Endpoint not found.');
     }catch(error){if(!res.headersSent){if(!error.status)console.error(error);json(res,error.status||500,{error:error.status?error.message:'Unexpected local server error.'});}else res.end();}
