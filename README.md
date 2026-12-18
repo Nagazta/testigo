@@ -12,7 +12,7 @@ npm run setup:browsers
 npm run dev
 ```
 
-Open **http://127.0.0.1:5173**. Testigo's API listens on port 4317 and its intentionally simple demo target on port 4318. Leave the terminal running. To stop, use Ctrl+C.
+Open **http://127.0.0.1:5173**. Testigo's API listens on port 4317 and its intentionally simple demo target on port 4318, and the synthetic booking fixtures on ports 4319 (healthy) and 4320 (regression). Leave the terminal running. To stop, use Ctrl+C.
 
 For the bundled production build (still local only):
 
@@ -23,7 +23,7 @@ npm start
 
 Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API testing; browser tests will report a failure with instructions if Chromium is missing.
 
-## What's in v0.6.0
+## What's in v0.7.0
 
 - Separate project workspaces and authorized local environments.
 - Manual test cases, grouped by suite; priority, steps, expected results and recorded outcomes.
@@ -43,8 +43,25 @@ Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API 
 - Release readiness review signals for coverage gaps, outdated cases, failed/unexecuted cases and unresolved high/critical defects.
 - Headless CI plan manifest execution with JSON and JUnit reports, and GitHub issue draft/link handoff.
 - Optional authenticated team mode with an owner, per-project lead/tester/viewer roles, account management, test assignments, run attribution and local audit history.
+- One-click synthetic mock booking workspaces with healthy and intentionally defective versions, nine sample cases, six requirements and two release plans.
+- Batch execution for authorized automated plan cases, and manifest-bound CI report import as separate (unverified) evidence.
 - Persistent SQLite database under `data/`; no mandatory AI, cloud service or credentials.
 - Included demo test cases with **no** fabricated execution history.
+
+## Ready for mock testing
+
+Use **+ Create mock workspace** in the sidebar to generate a fresh synthetic booking QA project. No fake outcomes are seeded. Open **Healthy baseline plan**, confirm its authorized local target, and select **Run automated plan**. Eight automated cases are expected to pass; verify and record the ninth keyboard case manually. Then open **Regression build plan** and run the same automated cases: four assertions should pass and four should fail (inventory, price quote, concurrent inventory and browser fare preview). Open a failed run, inspect its real logs/metrics or screenshot, and create a bug.
+
+The fixture is fictional and read-only. The browser preview does not create a payment or reservation; the race check uses a separate disposable in-process fixture. No employer or customer data is required. Creating a new mock workspace does not delete previous evidence.
+
+See [the complete mock QA walkthrough](docs/mock-testing.md) for setup, acceptance criteria, test matrix, CI imports and troubleshooting.
+
+To reproduce the full mock acceptance test, including actual Chromium browser interactions, run:
+
+```bash
+npm run build
+npm run test:mock
+```
 
 ## Authenticated team mode (optional)
 
@@ -147,7 +164,7 @@ npm run test:plan -- --demo --manifest examples/demo-plan.json --out data/ci-dem
 
 The CLI creates a unique report directory with JSON and JUnit XML, and browser evidence when relevant. Install Chromium before executing browser manifests. It exits 0 only when all automated cases pass, 1 for a failed/interrupted execution, or 2 for invalid configuration. The CI report is standalone evidence, not automatically imported back into the desktop plan. GitHub Actions runs the checked-in synthetic demo and uploads its JSON/JUnit evidence for seven days.
 
-Open a bug to copy its Markdown draft for manual GitHub issue creation; review and redact it first. Paste a valid existing GitHub issue URL to link it locally. Testigo does not send issue contents, create remote issues or synchronize statuses automatically. The local planning activity log captures plan/requirement/issue-link changes only; this legacy log does not contain actor identities. In team mode, the separate Team audit history records authenticated API changes, but is not tamper-resistant.
+Open a bug to copy its Markdown draft for manual GitHub issue creation; review and redact it first. Paste a valid existing GitHub issue URL to link it locally. Testigo does not send issue contents, create remote issues or synchronize statuses automatically. The local planning activity log captures plan/requirement/issue-link/CI import changes; this legacy log does not contain actor identities. In team mode, the separate Team audit history records authenticated API changes, but is not tamper-resistant.
 
 ## Automation format
 
@@ -174,9 +191,10 @@ Supported actions: navigate, click, fill, assertVisible, assertText. At least on
 npm test
 npm run build
 npm run test:browser
+npm run test:mock
 ```
 
-The last command requires installed Chromium. Core tests cover target validation, SQLite durability, real HTTP assertions, API/workspace workflows and cancellation. Core tests cover database upgrades, immutable executed revisions, atomic CSV import, spreadsheet formula protection, real concurrent HTTP requests, JSON assertions, latency limits and disposable race fixture cleanup. Core tests additionally cover recorder state, limits, sanitization, explicit authorization, and redirect policy. The separate browser tests cover the real Chromium runner, recorder capture, visual editor, and application UI workflows, including owner setup, membership, assignments, first-login password changes and tester attribution. Team API tests cover session expiry, revocation, cross-project access denial, role restrictions, and downgrade prevention.
+The browser and mock acceptance commands require installed Chromium. Core tests cover target validation, SQLite durability, real HTTP assertions, API/workspace workflows and cancellation. Core tests cover database upgrades, immutable executed revisions, atomic CSV import, spreadsheet formula protection, real concurrent HTTP requests, JSON assertions, latency limits and disposable race fixture cleanup. Core tests additionally cover recorder state, limits, sanitization, explicit authorization, and redirect policy. The separate browser tests cover the real Chromium runner, recorder capture, visual editor, and application UI workflows, including owner setup, membership, assignments, first-login password changes and tester attribution. Team API tests cover session expiry, revocation, cross-project access denial, role restrictions, and downgrade prevention.
 
 ## Architecture
 
@@ -193,6 +211,8 @@ The last command requires installed Chromium. Core tests cover target validation
 - `server/race-lab.js` — disposable synthetic reservation fixture and invariant checks.
 - `server/csv.js` — strict manual case import and formula-safe report export.
 - `server/validation.js` — input and target validation.
+- `server/mock-lab.js` — read-only healthy/regression fixtures and transactional mock workspace provisioning.
+- `server/manifest.js` and `server/ci-evidence.js` — normalized plan bindings and validated external report imports.
 - `test/` — automated tests.
 - `docs/roadmap.md` — development priorities.
 

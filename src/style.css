@@ -47,3 +47,5 @@ dialog{width:min(570px,calc(100vw - 28px));max-height:90vh;overflow:auto;border:
 .auth-card{width:min(100%,440px)}.auth-brand{margin:24px 22px 12px;color:var(--forest)}.auth-brand .brand-dot{color:#246c4b}.auth-brand small{color:var(--muted)}.auth-card .panel-head{border-bottom:0;padding-top:12px;padding-bottom:0}.auth-card .panel-head h1{font-size:26px}.auth-card .form{padding-top:18px}
 .sidebar{overflow-y:auto}.side-bottom{margin-top:auto;flex-shrink:0}
 @media(max-width:680px){.sidebar{overflow:visible}.auth-shell{padding:14px}}
+.mock-guide{display:grid;gap:10px}.mock-guide p{margin-top:4px}.plan-batch{display:grid;gap:10px;background:#f4f8f4;border:1px solid #d4e2d5;border-radius:8px;margin:0 18px 12px;padding:14px}.plan-batch p{font-size:12px}.plan-batch .primary{justify-self:start}.ci-report{border-top:1px solid var(--line);padding:14px 18px}.ci-report summary{cursor:pointer;font-size:13px}.ci-report .table-wrap{margin-top:12px}.sidebar .project-select button{display:block;white-space:normal;text-align:left}
+@media(max-width:680px){.project-select{flex-wrap:wrap}.mock-guide .inline-actions{flex-wrap:wrap}}

@@ -39,7 +39,7 @@ export function createPlan(store,projectId,input,actualPort){
     requireValue(Number(new URL(localOrigin(env.origin)).port)!==actualPort,'The Testigo control server is not an allowed target.',403);
   }else requireValue(input.environment_id==null,'Manual and race-only plans do not need an environment.');
   return store.transaction(()=>{
-    const planId=store.insert('INSERT INTO test_plans(project_id,title,description,environment_id,created_at) VALUES(?,?,?,?,?)',projectId,title,description,envId,now());
+    const planId=store.insert("INSERT INTO test_plans(project_id,title,description,environment_id,created_at,manifest_key) VALUES(?,?,?,?,?,lower(hex(randomblob(16))))",projectId,title,description,envId,now());
     for(const c of cases)store.insert('INSERT INTO plan_cases(plan_id,case_id) VALUES(?,?)',planId,c.id);
     event(store,projectId,'plan_created',planId);return planId;
   });
@@ -70,7 +70,7 @@ export function planManifest(store,projectId,planId){
   requireValue(!d.summary.outdated,'Plan contains superseded revisions; create a new plan.',409);
   const cases=d.cases.filter(c=>c.kind!=='manual').map(c=>({id:c.id,title:c.title,revision:c.revision,kind:c.kind,automation:automation(c.kind,c.automation)}));
   requireValue(cases.length>0,'This plan has no automated cases.');
-  return {schema:1,title:d.plan.title,origin:d.plan.origin??null,excludedManual:d.cases.length-cases.length,cases};
+  return {schema:1,binding:d.plan.manifest_key,title:d.plan.title,origin:d.plan.origin??null,excludedManual:d.cases.length-cases.length,cases};
 }
 export function issueUrl(value){
   if(value===null||value==='')return null;
