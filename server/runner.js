@@ -83,6 +83,10 @@ export function createRunner(store,{evidenceDir='data/evidence',api=runApi,brows
   return {
     enqueue(testCase,env,planId=null,actorId=null){return enqueueMany([{testCase,env}],planId,actorId)[0];},
     enqueueMany,
+    shutdown(){
+      for(const job of queue.splice(0))finish(job.id,'cancelled','Server stopped before execution.');
+      active?.controller.abort(new Error('Server stopped.'));
+    },
     cancel(id){
       if(active?.id===id){active.controller.abort(new Error('Cancelled by user.'));return true;}
       const index=queue.findIndex(j=>j.id===id);

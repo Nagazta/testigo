@@ -1,22 +1,31 @@
 name: Testigo checks
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm install
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: node scripts/startup-check.js
+      - run: npm run test:performance
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
+      - run: npm run test:cross-browser
       - run: npm run test:mock
       - run: npm run test:plan -- --demo --manifest examples/demo-plan.json --out data/ci-demo
       - uses: actions/upload-artifact@v4
@@ -28,3 +37,80 @@ jobs:
             data/ci-demo/**/junit.xml
           if-no-files-found: warn
           retention-days: 7
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify Windows setup script
+        shell: cmd
+        run: call Setup-Testigo.cmd --no-browser
+      - run: npm test
+      - run: node scripts/startup-check.js
+  package:
+    needs: [check, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - id: version
+        run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+      - run: python3 scripts/package-release.py
+      - name: Verify archive and run its bundled app
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          unzip -q Testigo-v*.zip -d unpacked
+          cd unpacked/Testigo-v*
+          npm ci
+          node scripts/startup-check.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: testigo-release-bundle
+          path: |
+            release/Testigo-v*.zip
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    needs: package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.package.outputs.version == '1.0.0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: testigo-release-bundle
+          path: release
+      - name: Publish verified v1.0.0 release (never overwrite)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; leaving it unchanged."
+          else
+            (cd release && sha256sum -c SHA256SUMS.txt)
+            gh release create v1.0.0 release/Testigo-v1.0.0.zip release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Testigo v1.0.0" --notes-file docs/release-v1.md
+          fi
+          gh release view v1.0.0 --repo "$GITHUB_REPOSITORY" --json url,tagName,assets

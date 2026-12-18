@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';
-import {readFile,stat} from 'node:fs/promises';
+import {readFile,stat,realpath} from 'node:fs/promises';
 import {resolve,extname,join,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {once} from 'node:events';
@@ -10,6 +10,7 @@ import {ciReports,importCIReport} from './ci-evidence.js';
 import {releaseSummary,releaseMarkdown} from './release-summary.js';
 import {demoPreset,planPreset} from './ci-presets.js';
 import {openStore,statuses} from './store.js';
+import {acquireWorkspaceLock} from './workspace-lock.js';
 import {createRunner} from './runner.js';
 import {createRecorder} from './recorder.js';
 import {HttpError,requireValue,str,choice,id,localOrigin,automation,TEST_KINDS,INTERNAL_KINDS} from './validation.js';
@@ -43,20 +44,31 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
     res.setHeader('x-content-type-options','nosniff');
     res.setHeader('referrer-policy','no-referrer');
     res.setHeader('x-frame-options','DENY');
+    res.setHeader('permissions-policy','camera=(), microphone=(), geolocation=()');
+    res.setHeader('cross-origin-resource-policy','same-origin');
     try{
       const actualPort=server.address()?.port||port;
       const validHosts=[`127.0.0.1:${actualPort}`,`localhost:${actualPort}`,'127.0.0.1:5173','localhost:5173'];
       requireValue(validHosts.includes(req.headers.host),'Invalid host.',403);
+      requireValue(req.headers['sec-fetch-site']!=='cross-site','Cross-site request denied.',403);
       if(req.headers.origin)requireValue(validHosts.some(h=>'http://'+h===req.headers.origin),'Cross-origin request denied.',403);
       const url=new URL(req.url,'http://localhost');
       const p=url.pathname,m=req.method;
       if(!p.startsWith('/api/')){
         requireValue(m==='GET'||m==='HEAD','Method not allowed.',405);
         res.setHeader('content-security-policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
-        const root=resolve(dist);let file=resolve(root,'.'+decodeURIComponent(p==='/'?'/index.html':p));
+        let root;
+        try{root=await realpath(resolve(dist));}catch{throw new HttpError(404,'Build the UI first: npm run build.');}
+        let decoded;
+        try{decoded=decodeURIComponent(p==='/'?'/index.html':p);}catch{throw new HttpError(400,'Invalid encoded path.');}
+        requireValue(!decoded.includes('\\')&&!decoded.includes('\0'),'Invalid path.',400);
+        const file=resolve(root,'.'+decoded);
         requireValue(file.startsWith(root+sep),'Invalid path.',403);
-        try{if(!(await stat(file)).isFile())throw new Error();}catch{file=join(root,'index.html');}
-        try{const content=await readFile(file);res.writeHead(200,{'content-type':mime[extname(file)]||'application/octet-stream','cache-control':'no-cache'});res.end(m==='HEAD'?undefined:content);}catch{throw new HttpError(404,'Build the UI first: npm run build.');}
+        let actual;
+        try{actual=await realpath(file);}catch{throw new HttpError(404,'Static asset not found.');}
+        requireValue(actual.startsWith(root+sep),'Invalid path.',403);
+        requireValue((await stat(actual)).isFile()&&Object.hasOwn(mime,extname(actual)),'Static asset not found.',404);
+        const content=await readFile(actual);res.writeHead(200,{'content-type':mime[extname(actual)],'cache-control':'no-cache'});res.end(m==='HEAD'?undefined:content);
         return;
       }
       // Parse mutations before authorization so a slow request cannot retain a stale membership.
@@ -355,9 +367,14 @@ export function createApp({store=openStore(),runnerOptions={},recorderOptions={}
         const bug=exists('bugs',match[1]),b=await body(req);github.idle(bug.id);store.run('UPDATE bugs SET status=? WHERE id=?',choice(b.status,['open','in_progress','resolved','closed'],'status'),bug.id);return respond(200,{id:bug.id});
       }
       throw new HttpError(404,'Endpoint not found.');
-    }catch(error){if(!res.headersSent){if(!error.status)console.error(error);json(res,error.status||500,{error:error.status?error.message:'Unexpected local server error.'});}else res.end();}
+    }catch(error){if(!res.headersSent){if(!error.status)console.error('Unexpected local server error:',error.name);json(res,error.status||500,{error:error.status?error.message:'Unexpected local server error.'});}else res.end();}
   });
-  server.once('close',()=>recorder.shutdown());
+  server.requestTimeout=30000;
+  server.headersTimeout=10000;
+  server.keepAliveTimeout=5000;
+  server.maxHeadersCount=80;
+  server.maxRequestsPerSocket=1000;
+  server.once('close',()=>{recorder.shutdown();runner.shutdown();});
   return server;
 }
 export function createDemo(){
@@ -369,7 +386,13 @@ export function createDemo(){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   const servers=[];
+  let unlock;
+  const stop=()=>{for(const server of servers){server.close();server.closeIdleConnections();}};
   try{
+    unlock=acquireWorkspaceLock('data');
+    process.once('exit',unlock);
+    process.once('SIGINT',stop);
+    process.once('SIGTERM',stop);
     for(const [server,port,label] of [[createDemo(),4318,'Demo target'],[createMockFixture(),4319,'Mock baseline'],[createMockFixture({regression:true}),4320,'Mock regression']]){
       servers.push(server);server.listen(port,'127.0.0.1');await once(server,'listening');console.log(label+': http://127.0.0.1:'+port);
     }

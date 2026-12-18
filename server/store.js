@@ -1,12 +1,17 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+export const SCHEMA_VERSION=1;
 export const statuses = ['passed','failed','blocked','skipped'];
 export function openStore(path = 'data/testigo.sqlite') {
   if(path !== ':memory:') mkdirSync(dirname(path), {recursive:true});
   const db = new DatabaseSync(path);
-  db.exec(`
-    PRAGMA foreign_keys=ON;
+  try{
+    db.exec('PRAGMA foreign_keys=ON');
+    const {user_version}=db.prepare('PRAGMA user_version').get();
+    if(user_version>SCHEMA_VERSION)throw new Error('Database belongs to a newer Testigo version. Upgrade Testigo before opening it.');
+    db.exec('BEGIN IMMEDIATE');
+    db.exec(`
     CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, description TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS environments(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, origin TEXT NOT NULL, authorized INTEGER NOT NULL DEFAULT 0, UNIQUE(project_id,name));
     CREATE TABLE IF NOT EXISTS cases(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, title TEXT NOT NULL, suite TEXT NOT NULL, priority TEXT NOT NULL, kind TEXT NOT NULL, steps TEXT NOT NULL, expected TEXT NOT NULL, automation TEXT);
@@ -14,9 +19,7 @@ export function openStore(path = 'data/testigo.sqlite') {
     CREATE TABLE IF NOT EXISTS bugs(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), run_id INTEGER REFERENCES runs(id), title TEXT NOT NULL, severity TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', expected TEXT NOT NULL, actual TEXT NOT NULL, steps TEXT NOT NULL, created_at TEXT NOT NULL);
     UPDATE runs SET status='cancelled',finished_at=datetime('now'),notes='Interrupted by server restart' WHERE status IN ('queued','running');
   `);
-  // Additive, transactional migration for existing v0.1/v0.2 databases.
-  db.exec('BEGIN IMMEDIATE');
-  try {
+    // Additive, transactional migration for existing unversioned databases.
     const columns=table=>new Set(db.prepare('PRAGMA table_info('+table+')').all().map(c=>c.name));
     const caseColumns=columns('cases'),runColumns=columns('runs');
     if(!caseColumns.has('root_id'))db.exec('ALTER TABLE cases ADD COLUMN root_id INTEGER REFERENCES cases(id)');
@@ -34,6 +37,10 @@ export function openStore(path = 'data/testigo.sqlite') {
     if(!runColumns.has('plan_id'))db.exec('ALTER TABLE runs ADD COLUMN plan_id INTEGER REFERENCES test_plans(id)');
     if(!columns('bugs').has('issue_url'))db.exec('ALTER TABLE bugs ADD COLUMN issue_url TEXT');
     db.exec(`
+      CREATE INDEX IF NOT EXISTS cases_project_lookup ON cases(project_id,id);
+      CREATE INDEX IF NOT EXISTS runs_case_lookup ON runs(case_id,id);
+      CREATE INDEX IF NOT EXISTS bugs_project_lookup ON bugs(project_id,id);
+      CREATE INDEX IF NOT EXISTS plan_cases_case_lookup ON plan_cases(case_id);
       CREATE INDEX IF NOT EXISTS plan_run_lookup ON runs(plan_id,case_id,id);
       CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,username TEXT NOT NULL UNIQUE,display_name TEXT NOT NULL,password_hash TEXT NOT NULL,owner INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,must_change INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL);
@@ -58,8 +65,9 @@ export function openStore(path = 'data/testigo.sqlite') {
       CREATE TABLE IF NOT EXISTS ci_imports(id INTEGER PRIMARY KEY,plan_id INTEGER NOT NULL REFERENCES test_plans(id),report_id TEXT NOT NULL,manifest_hash TEXT NOT NULL,generated_at TEXT NOT NULL,imported_at TEXT NOT NULL,actor_id INTEGER REFERENCES users(id),results TEXT NOT NULL,UNIQUE(plan_id,report_id));
       CREATE INDEX IF NOT EXISTS ci_import_comparison ON ci_imports(plan_id,manifest_hash,generated_at DESC,id DESC);
     `);
+    db.exec('PRAGMA user_version='+SCHEMA_VERSION);
     db.exec('COMMIT');
-  }catch(error){db.exec('ROLLBACK');db.close();throw error;}
+  }catch(error){if(db.isTransaction)db.exec('ROLLBACK');db.close();throw error;}
   const q = sql => db.prepare(sql);
   const all = (sql,...params) => q(sql).all(...params);
   const get = (sql,...params) => q(sql).get(...params);
