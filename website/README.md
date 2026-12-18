@@ -21,7 +21,17 @@ node scripts/website-test.js
 
 The capture script regenerates screenshots using the actual app. To rebuild
 the existing static homepage without recapturing, run
-`node scripts/website-build.js`. Deploy only the generated website-dist
-directory to a static hosting service; do not deploy the QA server/database.
-No deployment is configured. GitHub release and documentation links require
-repository access while the repository is private.
+`node scripts/website-build.js`.
+
+## Deployment
+
+Pushes to `main` that change the homepage or its build tooling are verified
+and deployed to GitHub Pages by `.github/workflows/website.yml`. The workflow
+publishes only the generated `website-dist/` directory; it never deploys the
+QA server, SQLite database or local evidence. The public project URL is:
+
+https://nagazta.github.io/testigo/
+
+In the repository's **Settings > Pages**, the publishing source must be set to
+**GitHub Actions**. GitHub release and documentation links require repository
+access while the repository is private.
