@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {mkdtemp,mkdir,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -43,6 +43,8 @@ try{
   await page.locator('.crumb b').filter({hasText:'Mock QA Lab'}).waitFor();
   await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
   await page.locator('.metrics').getByText('50%',{exact:true}).waitFor();
+  const {version}=JSON.parse(await readFile('package.json','utf8'));
+  await page.getByText('v'+version+' · Community',{exact:true}).waitFor();
   await page.getByRole('heading',{name:'Recent runs',exact:true}).waitFor();
   await page.screenshot({path:'website/assets/workspace.jpg',type:'jpeg',quality:88,animations:'disabled'});
   await page.getByRole('button',{name:'Planning',exact:true}).click();

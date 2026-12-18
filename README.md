@@ -25,7 +25,17 @@ npm start
 
 Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API testing; browser tests will report a failure with instructions if Chromium is missing.
 
-## What's in v1.0.0
+## Project homepage
+
+The independently built product homepage lives in [website/](website/README.md).
+It uses actual synthetic QA screenshots and can be deployed separately as
+static files. It does not change the QA workspace's interface or expose its
+local API/database.
+
+## What's in v1.0.1
+
+The v1.0.1 patch binds the sidebar version label to package metadata. It also
+introduces the separate, independently verified homepage.
 
 - Reproducible dependency installation, Windows setup/start helpers and a versioned source bundle with a prebuilt interface.
 - Offline verified SQLite/evidence backups, non-destructive restore, schema compatibility checks and a workspace lock.

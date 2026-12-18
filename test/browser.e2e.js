@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {mkdtemp,rm,writeFile,utimes} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile,utimes,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from 'playwright';
@@ -306,6 +306,8 @@ test('professional workspace: theme, actual logo, quality priorities, tables and
   await page.locator('.crumb b').filter({hasText:'Sample workspace'}).waitFor();
   await page.waitForFunction(()=>{const img=document.querySelector('.brand-mark');return img?.complete&&img.naturalWidth>0;});
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+  const {version}=JSON.parse(await readFile('package.json','utf8'));
+  await page.getByText('v'+version+' · Community',{exact:true}).waitFor();
   await page.getByLabel('Theme',{exact:true}).selectOption('dark');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   await page.reload();

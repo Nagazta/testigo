@@ -1,15 +1,15 @@
-# Testigo v1.0.0 — install, upgrade, recover
+# Testigo v1.0.1 — install, upgrade, recover
 
 This version is a local-first QA release, not a hosted service or standalone
-executable. It includes the full QA workspace, automated Chromium runner, CI
+executable. The v1.0.1 patch fixes a stale sidebar version label by binding it to package metadata, and adds a separate static homepage. It includes the full QA workspace, automated Chromium runner, CI
 manifest runner, mock booking labs, developer integrations and evidence tools.
 
 ## Install
 
 Download the versioned release ZIP, extract to a new directory and verify its
 SHA-256 against the separate SHA256SUMS.txt. On Windows, compare the value
-printed by `Get-FileHash .\Testigo-v1.0.0.zip -Algorithm SHA256` in PowerShell.
-On macOS/Linux, use `shasum -a 256 Testigo-v1.0.0.zip`.
+printed by `Get-FileHash .\Testigo-v1.0.1.zip -Algorithm SHA256` in PowerShell.
+On macOS/Linux, use `shasum -a 256 Testigo-v1.0.1.zip`.
 
 Install Node.js 24 or later. Windows: run Setup-Testigo.cmd and then
 Start-Testigo.cmd. For manual/API-only testing, pass --no-browser to the setup

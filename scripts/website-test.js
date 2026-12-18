@@ -28,7 +28,7 @@ try{
     }
     assert.ok(await page.evaluate(()=>[...document.querySelectorAll('a[href^="#"]')].every(a=>document.querySelector(a.getAttribute('href')))),'Broken in-page link');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow on '+name);
-    assert.equal(await page.getByRole('link',{name:'View release on GitHub'}).getAttribute('href'),'https://github.com/Nagazta/testigo/releases/tag/v1.0.0');
+    assert.equal(await page.getByRole('link',{name:'View release on GitHub'}).getAttribute('href'),'https://github.com/Nagazta/testigo/releases/tag/v1.0.1');
     await page.getByRole('link',{name:'Get Testigo',exact:false}).first().click();
     assert.match(page.url(),/#download$/);
     await page.locator('#top').scrollIntoViewIfNeeded();

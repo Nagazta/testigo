@@ -1,3 +1,4 @@
+import {version as appVersion} from '../package.json';
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
@@ -127,7 +128,7 @@ function App({session,onLogout,onPassword,theme,onTheme}){
       <div className="sidebar-brand-row"><Brand/><button className="mobile-nav-toggle" aria-label="Workspace navigation" aria-expanded={mobileNav} aria-controls="workspace-navigation" onClick={()=>setMobileNav(v=>!v)}>{mobileNav?'Close menu':'Menu'}</button></div>
       <div className="project-select"><label htmlFor="project">Project</label><select id="project" value={projectId||''} onChange={e=>switchProject(Number(e.target.value))}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><div className="project-actions">{isOwner&&<button onClick={()=>setModal({type:'project'})}>+ New project</button>}{isOwner&&session.mockLab&&<button disabled={creatingMock} onClick={createMock}>{creatingMock?'Creating lab…':'+ Create mock workspace'}</button>}</div></div>
       <nav id="workspace-navigation" aria-label="Workspace" className={mobileNav?'nav-open':''}>{visibleNav.map(([group,pages])=><div className="nav-group" key={group}><div className="nav-label">{group}</div>{pages.map(p=><button key={p} aria-current={page===p?'page':undefined} onClick={()=>go(p)}><span>{p}</span>{p==='Bug reports'&&unresolved>0&&<span className="navcount" aria-label={unresolved+' unresolved defects'}>{unresolved}</span>}</button>)}</div>)}</nav>
-      <div className="side-bottom"><div className="local"><i/>{isTeam?'Authenticated workspace':'Local workspace'}</div><small>Data stored on this computer</small><small>v0.10.0 · Community</small></div>
+      <div className="side-bottom"><div className="local"><i/>{isTeam?'Authenticated workspace':'Local workspace'}</div><small>Data stored on this computer</small><small>v{appVersion} · Community</small></div>
     </aside>
     <main id="main-content" tabIndex={-1}><div className="topbar"><div className="crumb">Workspace <span>/</span> <b>{data?.project.name||'Project'}</b>{isTeam&&<span className="badge">{role}</span>}</div><div className="inline-actions topbar-actions"><ThemeControl theme={theme} onChange={onTheme}/>{isTeam&&<><button className="secondary compact" onClick={onPassword}>{session.user.display_name} · Password</button><button className="secondary compact" onClick={()=>onLogout().catch(e=>setError(e.message))}>Sign out</button></>}{data&&<a className="secondary compact" href={'/api/projects/'+projectId+'/cases.csv'}>Export cases CSV ↓</a>}<button className="secondary compact" disabled={!data} onClick={exportData}>Export JSON ↓</button></div></div>
       <section className="content">

@@ -90,7 +90,7 @@ jobs:
           retention-days: 30
   publish:
     needs: package
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.package.outputs.version == '1.0.0'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.package.outputs.version == '1.0.1'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -103,14 +103,14 @@ jobs:
         with:
           name: testigo-release-bundle
           path: release
-      - name: Publish verified v1.0.0 release (never overwrite)
+      - name: Publish verified v1.0.1 release (never overwrite)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.0.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view v1.0.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; leaving it unchanged."
           else
             (cd release && sha256sum -c SHA256SUMS.txt)
-            gh release create v1.0.0 release/Testigo-v1.0.0.zip release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Testigo v1.0.0" --notes-file docs/release-v1.md
+            gh release create v1.0.1 release/Testigo-v1.0.1.zip release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Testigo v1.0.1" --notes-file docs/release-v1.md
           fi
-          gh release view v1.0.0 --repo "$GITHUB_REPOSITORY" --json url,tagName,assets
+          gh release view v1.0.1 --repo "$GITHUB_REPOSITORY" --json url,tagName,assets
