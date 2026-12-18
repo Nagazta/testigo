@@ -15,7 +15,7 @@ import {generateData,generateDrafts} from './test-data.js';
 import {renderReport,renderPdf} from './report.js';
 import {createTeam} from './team.js';
 import {event,requirements,saveRequirement,createPlan,getPlan,planRunContext,planManifest,issueUrl} from './planning.js';
-const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.zip':'application/zip'};
+const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.zip':'application/zip'};
 const now=()=>new Date().toISOString();
 const bodies=new WeakMap();
 async function body(req){
