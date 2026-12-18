@@ -23,7 +23,7 @@ npm start
 
 Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API testing; browser tests will report a failure with instructions if Chromium is missing.
 
-## What's in v0.9.0
+## What's in v0.10.0
 
 - Professional quality engineering interface using Testigo’s own logo and brand; responsive navigation and light, dark or system theme (saved locally).
 - Real-data quality priorities with direct links to unexecuted cases, unresolved defects and active runs.
@@ -31,6 +31,9 @@ Open **http://127.0.0.1:4317**. Browser installation is optional for manual/API 
 - Reference-only custom API headers, bound to the exact authorized loopback origin and header name.
 - Disposable record lifecycle lab with real CRUD, duplicate-rejection assertions and independently verified cleanup.
 - Project evidence inventory with downloads, explicit removal, age-based cleanup preview and removal history.
+- Opt-in repository-bound GitHub issue creation, status refresh and confirmed pull/push synchronization, with durable recovery locks for uncertain creates.
+- Downloadable manual GitHub Actions presets for synthetic demos and pinned self-hosted release plans.
+- Markdown/JSON release snapshots and same-manifest comparisons of independently imported CI regression/recovery evidence.
 - Separate project workspaces and authorized local environments.
 - Manual test cases, grouped by suite; priority, steps, expected results and recorded outcomes.
 - Read-only API assertions: GET/HEAD, HTTP status, expected response text, exact typed JSON properties, and latency budgets.
@@ -181,7 +184,11 @@ npm run test:plan -- --demo --manifest examples/demo-plan.json --out data/ci-dem
 
 The CLI creates a unique report directory with JSON and JUnit XML, and browser evidence when relevant. Install Chromium before executing browser manifests. It exits 0 only when all automated cases pass, 1 for a failed/interrupted execution, or 2 for invalid configuration. The CI report is standalone evidence, not automatically imported back into the desktop plan. GitHub Actions runs the checked-in synthetic demo and uploads its JSON/JUnit evidence for seven days.
 
-Open a bug to copy its Markdown draft for manual GitHub issue creation; review and redact it first. Paste a valid existing GitHub issue URL to link it locally. Testigo does not send issue contents, create remote issues or synchronize statuses automatically. The local planning activity log captures plan/requirement/issue-link/CI import changes; this legacy log does not contain actor identities. In team mode, the separate Team audit history records authenticated API changes, but is not tamper-resistant.
+Open a bug to copy its Markdown draft for manual GitHub issue creation or paste an existing issue URL. Owners may also enable a repository-bound direct integration from **Integrations**, using a local environment credential. The owner must review and explicitly confirm issue creation and the chosen synchronization direction. Testigo does not create issues or synchronize in the background. Only the reviewed title/body and a non-sensitive attempt marker are sent on creation. The local planning activity log captures planning, issue-link, synchronization and CI import events; this legacy log does not contain actor identities. In team mode, the separate Team audit history records authenticated API changes, but is not tamper-resistant.
+
+The **Release review summary** in Planning exports Markdown or JSON containing the actual local outcomes, requirement coverage and blockers. It compares the latest two distinct reported generation dates for the same current manifest, labels imports as unverified, and never uses CI evidence to mark the plan ready. Download manual-dispatch CI presets from Integrations (synthetic demo) or the open plan (authorized pinned target).
+
+See [developer integrations](docs/developer-integrations.md) for credential setup, recovery without duplicate issues, status mapping, CI runner prerequisites and release-report limitations.
 
 ## Automation format
 
@@ -228,6 +235,8 @@ The browser and mock acceptance commands require installed Chromium. Core tests 
 - `server/request-headers.js` — runtime binding of local reference-only header values.
 - `server/workflow-lab.js` — isolated record lifecycle fixture and cleanup verification.
 - `server/evidence.js` and `src/evidence.jsx` — scoped file inventory, downloads and explicit retention cleanup.
+- `server/github-integration.js` and `src/integrations.jsx` — opt-in fixed-destination GitHub issues, review, sync, recovery.
+- `server/ci-presets.js` and `server/release-summary.js` — manual workflow templates and separately labeled release evidence.
 - `server/race-lab.js` — disposable synthetic reservation fixture and invariant checks.
 - `server/csv.js` — strict manual case import and formula-safe report export.
 - `server/validation.js` — input and target validation.

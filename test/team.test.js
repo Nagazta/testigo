@@ -76,7 +76,7 @@ test('scoped project roles, assignments, revisions and audit attribution',async 
   const {value:{id:privateBug}}=await owner.call('/projects/'+privateProject+'/bugs','POST',{title:'Private bug',steps:'Open',expected:'Good',actual:'Bad',severity:'high'},201);
   const lead=await createMember('lead',project,'lead'),tester=await createMember('tester',project,'tester'),viewer=await createMember('viewer',project,'viewer');
   assert.deepEqual((await tester.member.call('/projects')).value.map(p=>p.id),[project]);
-  for(const path of ['/projects/'+privateProject,'/projects/'+privateProject+'/evidence','/runs/'+privateRun+'/evidence','/projects/'+privateProject+'/planning','/projects/'+privateProject+'/report.html','/projects/'+privateProject+'/cases.csv','/runs/'+privateRun+'/evidence/trace','/projects/'+privateProject+'/runs/'+privateRun])
+  for(const path of ['/projects/'+privateProject,'/projects/'+privateProject+'/github','/bugs/'+privateBug+'/github','/projects/'+privateProject+'/evidence','/runs/'+privateRun+'/evidence','/projects/'+privateProject+'/planning','/projects/'+privateProject+'/report.html','/projects/'+privateProject+'/cases.csv','/runs/'+privateRun+'/evidence/trace','/projects/'+privateProject+'/runs/'+privateRun])
     await tester.member.call(path,'GET',undefined,404);
   await tester.member.call('/cases/'+privateCase+'/runs','POST',{status:'passed'},404);
   await tester.member.call('/bugs/'+privateBug,'PATCH',{status:'closed'},404);
@@ -110,6 +110,16 @@ test('scoped project roles, assignments, revisions and audit attribution',async 
   await tester.member.call('/projects/'+project+'/bugs','POST',{title:'Issue',steps:'Open',expected:'Good',actual:'Bad',severity:'high',run_id:privateRun},404);
   const bug=(await tester.member.call('/projects/'+project+'/bugs','POST',{title:'Issue',steps:'Open',expected:'Good',actual:'Bad',severity:'high',run_id:runId},201)).value;
   await viewer.member.call('/bugs/'+bug.id+'/issue','PATCH',{issue_url:'https://github.com/owner/repo/issues/1'},403);
+  await owner.call('/projects/'+project+'/github','PUT',{enabled:true,repository:'qa-owner/qa-repo',reference:'QA_REPO'});
+  for(const participant of [lead,tester,viewer]){
+    await participant.member.call('/projects/'+project+'/github','GET',undefined,403);
+    await participant.member.call('/projects/'+project+'/github','PUT',{enabled:false},403);
+    await participant.member.call('/bugs/'+bug.id+'/github','GET',undefined,403);
+    for(const operation of ['create','refresh','sync','reset'])await participant.member.call('/bugs/'+bug.id+'/github/'+operation,'POST',{},403);
+    await participant.member.call('/projects/'+project+'/ci-demo.yml');
+  }
+  await owner.call('/bugs/'+bug.id+'/github','GET');
+
   await tester.member.call('/bugs/'+bug.id,'PATCH',{status:'resolved'});
   await owner.call('/projects/'+project+'/members/'+tester.id,'PUT',{role:'viewer'});
   assert.equal(store.get('SELECT count(*) n FROM assignments').n,0);
